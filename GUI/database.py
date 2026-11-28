@@ -1840,7 +1840,8 @@ class SessionPickerDialog(QtWidgets.QDialog):
         self.next_cursor = None
         self.session_id: str | None = None
         self.setWindowTitle(f"Sessions on {server}")
-        self.resize(640, 420)
+        available = self.screen().availableGeometry()
+        self.resize(min(960, available.width() - 80), min(520, available.height() - 80))
         layout = QtWidgets.QVBoxLayout(self)
         self.filter_edit = QtWidgets.QLineEdit()
         self.filter_edit.setPlaceholderText("Filter by session key or material")
@@ -1854,12 +1855,24 @@ class SessionPickerDialog(QtWidgets.QDialog):
         self.table.verticalHeader().setVisible(False)
         self.table.setRowCount(0)
         self.append_sessions(sessions)
-        self.table.resizeColumnsToContents()
-        self.table.horizontalHeader().setStretchLastSection(True)
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        for column, width in enumerate((140, 150, 110, 120), 1):
+            header.setSectionResizeMode(column, QtWidgets.QHeaderView.ResizeMode.Interactive)
+            self.table.setColumnWidth(column, width)
         self.table.doubleClicked.connect(lambda _index: self.accept())
         if sessions:
             self.table.selectRow(0)
         layout.addWidget(self.table, 1)
+        self.session_key = QtWidgets.QPlainTextEdit()
+        self.session_key.setReadOnly(True)
+        self.session_key.setAccessibleName("Selected session key")
+        self.session_key.setWordWrapMode(QtGui.QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.session_key.setFixedHeight(self.fontMetrics().lineSpacing() * 3 + 12)
+        self.table.itemSelectionChanged.connect(self._show_session_key)
+        self._show_session_key()
+        layout.addWidget(self.session_key)
         self.issue = IssueBanner(self)
         layout.addWidget(self.issue)
         self.more_button = QtWidgets.QPushButton("Load more sessions")
@@ -1890,9 +1903,14 @@ class SessionPickerDialog(QtWidgets.QDialog):
                 if key == "started_at":
                     text = text.replace("T", " ")[:16]
                 item = QtWidgets.QTableWidgetItem(text)
+                item.setToolTip("" if value is None else str(value))
                 item.setData(QtCore.Qt.ItemDataRole.UserRole, str(session.get("id", "")))
                 self.table.setItem(row, column, item)
         self._apply_filter(self.filter_edit.text())
+
+    def _show_session_key(self) -> None:
+        rows = self.table.selectionModel().selectedRows()
+        self.session_key.setPlainText(self.table.item(rows[0].row(), 0).text() if rows else "")
 
     def _apply_filter(self, text: str) -> None:
         needle = text.strip().casefold()
