@@ -297,3 +297,93 @@ def test_mixed_compilation_loads_run_and_preserves_pinned_revision(transport):
     assert pinned.rows[0]['206Pb/238U_age'] == 490 and pinned.rows[0]['source_point_id'] == 'pinned-date'
     assert 'Source changed since saving' in pinned.notes
     assert len(calls) == 8
+
+
+@pytest.mark.parametrize('diagram', ['wetherill', 'tera_wasserburg'])
+@pytest.mark.parametrize('relative_error', [.00001, .03])
+def test_compilation_frames_complete_ellipses_and_nearby_curve(transport, diagram, relative_error):
+    """Tiny TIMS errors and broad LA errors both retain a useful reset view."""
+    import numpy as np
+    from PySide6 import QtWidgets
+    from GUI.compilation_view import CompilationView
+    from GUI.database import DatabaseLinks
+    from UPbRPy.isochron import wetherill_point, tera_wasserburg_point
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    links = DatabaseLinks(open_bundle=lambda _: None, open_project=lambda _: None, parent_widget=lambda: None)
+    view = CompilationView(links, 'https://synthetic.example', 'saved')
+    d = Dataset(ref('tims_date_revision', 'synthetic-tight'))
+    r75, r68 = map(float, wetherill_point(560.123))
+    _inverse, r76 = map(float, tera_wasserburg_point(560.123))
+    d.add(spot(**{'207Pb/235U': r75, '206Pb/238U': r68, '207Pb/206Pb': r76,
+                 '207Pb/235U_2e': r75 * relative_error, '206Pb/238U_2e': r68 * relative_error,
+                 '207Pb/206Pb_2e': r76 * relative_error}), tims=True)
+    view.reader.datasets = [d]
+    view.opened({'name': 'Synthetic', 'spec': {'display': {'diagram': diagram, 'uncertainty_level': 'internal'}}})
+    view.show()
+    for _ in range(4):
+        app.processEvents()
+    x, y, sx, sy = (float(view.frame.iloc[0][c]) for c in view.canvas._ratio_columns())
+    rho = view.frame.iloc[0]['err_corr' if diagram == 'wetherill' else 'tw_rho']
+    ex, ey = view.canvas.ellipse_coordinates(x, y, sx, sy, rho)
+    bounds = np.asarray(view.canvas._default_range)
+    assert bounds[0, 0] < ex.min() < ex.max() < bounds[0, 1]
+    assert bounds[1, 0] < ey.min() < ey.max() < bounds[1, 1]
+    point = wetherill_point if diagram == 'wetherill' else tera_wasserburg_point
+    cx, cy = map(float, point(560.123))
+    assert bounds[0, 0] < cx < bounds[0, 1] and bounds[1, 0] < cy < bounds[1, 1]
+    assert len(view.canvas._label_ages) >= 2
+    assert len(view.canvas._curve.xData) > 0
+    assert np.ptp(bounds[0]) < 4 * sx  # A coarse 5 Ma curve sample must not dominate tiny errors.
+    view.canvas._plot_item.setRange(xRange=(0, 10), yRange=(0, 1))
+    view.canvas.restore_default_view()
+    np.testing.assert_allclose(view.canvas._plot_item.vb.viewRange(), bounds)
+    view.close();app.processEvents()
+
+
+def test_compilation_legend_menu_layout_and_table_identity(transport):
+    from PySide6 import QtCore, QtTest, QtWidgets
+    from GUI.compilation_view import CompilationView
+    from GUI.database import DatabaseLinks
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    links = DatabaseLinks(open_bundle=lambda _: None, open_project=lambda _: None, parent_widget=lambda: None)
+    view = CompilationView(links, 'https://synthetic.example', 'saved')
+    name = 'Synthetic LA session with a long reference mixture and a complete source identity'
+    d = Dataset({**ref(), 'label': name})
+    d.add(spot(), {'started_at': '2026-11-30'})
+    view.reader.datasets = [d]
+    view.opened({'name': 'Synthetic', 'spec': {'display': {'diagram': 'wetherill', 'uncertainty_level': 'internal'}}})
+    original_export = export_csv([d], 'internal')
+    view.resize(1280, 800);view.show();app.processEvents()
+    assert view.size().width() == 1280 and view.size().height() == 800
+    assert view.minimumSizeHint().width() <= 1280 and view.minimumSizeHint().height() <= 800
+    assert view.legend.columnCount() == 1 and not view.legend.findChildren(QtWidgets.QComboBox)
+    assert name in view.legend.topLevelItem(0).toolTip(0)
+    assert not view.readout.toPlainText().strip() == ''
+    assert '1 points available' in view.readout.toPlainText() and 'internal' in view.readout.toPlainText()
+    dataset_column = list(view.model.frame.columns).index('dataset')
+    age_column = list(view.model.frame.columns).index('206Pb/238U_age')
+    assert view.model.data(view.model.index(0, dataset_column), QtCore.Qt.ItemDataRole.ToolTipRole) == name
+    assert view.model.data(view.model.index(0, age_column), QtCore.Qt.ItemDataRole.TextAlignmentRole) & QtCore.Qt.AlignmentFlag.AlignRight
+    assert view.table.textElideMode() == QtCore.Qt.TextElideMode.ElideMiddle
+    # Exercise the actual painted checkbox and edit affordance, including keyboard access.
+    index = view.legend.model().index(0, 0)
+    rect = view.legend.visualRect(index)
+    delegate = view.legend.itemDelegate()
+    QtTest.QTest.mouseClick(view.legend.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=delegate.check_rect(rect).center())
+    assert view.model.rowCount() == 0
+    QtTest.QTest.keyClick(view.legend, QtCore.Qt.Key.Key_Space)
+    assert view.model.rowCount() == 1
+    QtTest.QTest.mouseClick(view.legend.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=delegate.edit_rect(rect).center())
+    menu = view._style_menu
+    assert menu.isVisible()
+    marker_menu = menu.actions()[0].menu()
+    marker_menu.actions()[1].trigger()
+    menu.close();app.processEvents()
+    assert d.marker == 's' and export_csv([d], 'internal') == original_export
+    before = view.split.sizes()
+    view.split.moveSplitter(before[0] + 30, 1)
+    assert view.split.sizes()[0] != before[0]
+    before = view.right_split.sizes()
+    view.right_split.moveSplitter(before[0] - 30, 1)
+    assert view.right_split.sizes()[0] != before[0]
+    view.close();app.processEvents()
