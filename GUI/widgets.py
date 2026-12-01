@@ -2097,7 +2097,7 @@ class _ConcordiaEllipse:
                 alpha = color.alpha()
                 color = QtGui.QColor(self.outline_color)
                 color.setAlpha(alpha)
-            self._style_key = color.rgba(), pen.widthF(), pen.style()
+            self._style_key = color.rgba(), pen.widthF(), pen.style(), tuple(pen.dashPattern())
         return self._style_key
 
     def _mark_dirty(self):
@@ -2133,8 +2133,10 @@ class _ConcordiaEllipseBatch(pg.GraphicsObject):
             groups.setdefault(handle.style_key(), []).append(handle)
         paths, chunks = [], []
         bounds = QtCore.QRectF()
-        for (rgba, width, style), handles in groups.items():
+        for (rgba, width, style, dash), handles in groups.items():
             pen = pg.mkPen(QtGui.QColor.fromRgba(rgba), width=width, style=style)
+            if style == QtCore.Qt.PenStyle.CustomDashLine:
+                pen.setDashPattern(list(dash))
             pen.setCosmetic(True)
             path = QtGui.QPainterPath()
             # Retain one style path for vector export and bounded spatial

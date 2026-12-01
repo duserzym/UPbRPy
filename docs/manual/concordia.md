@@ -108,3 +108,26 @@ Inspect n of N, exclusions, 2σ uncertainties, bootstrap intervals and fit
 residuals. A large MSWD warrants checking uncertainties and geological
 assumptions. See [regression methods](../isochron_regression.md) for the numerical
 models and validation. A visually close fit alone does not establish a valid age.
+
+
+## Open a saved compilation
+
+In UPb Lab's desktop Compile tab, save the compilation to the lab server, then
+choose **More… > Open in Studio**. Studio opens a read-only compilation window
+using your Studio sign-in. It shows stored LA spots and TIMS fractions together.
+Check source resolution and basis notes, then use the dataset legend to toggle
+sources or change colours and markers. Hover or select a point to identify its
+source. Load further result pages with **Load more results**.
+
+Choose an uncertainty level and an age column before requesting a pooled
+weighted mean. **Concordia fit** uses the current diagram. A selection scopes
+the fit; clearing it uses all visible, filtered, compatible points. Rejected
+grey points are excluded from fits. Basis differences or unknown bases are
+shown before pooling and require acknowledgement. The readout names every
+point used and its uncertainty level. These fits are for viewing.
+
+**Export data CSV…** exports visible datasets passing their filters, with every
+stored age and per-dataset footnotes. It never exports the pooled fits. Unknown
+metadata and unavailable ages remain identified or blank; no reduction runs.
+See [database integration](../lab_workflow_integration.md#saved-compilations-in-studio-2026-11-30)
+for link and server compatibility details.

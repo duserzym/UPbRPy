@@ -638,3 +638,45 @@ export. See [laser export metadata](data-model/export-table.md#laser-metadata).
 
 Sessions without laser data, version-1 bundles and projects saved before L3
 keep their existing default selections and reduction numbers.
+
+
+## Saved compilations in Studio (2026-11-30)
+
+`upbr://compilation/<id>?server=<URL>[&code=<one-time-code>][&via=upblab]`
+opens a read-only compilation window. Existing session/run links keep their
+behaviour. The usual Studio sign-in is reused; an optional one-time handoff
+code is exchanged before any compilation read. No bearer token is in the link.
+
+Studio reads `GET /v1/compilations/{id}`, including its resolution notes, and
+then stored session/sample result tables or bulk TIMS date revision details.
+The TIMS reader prefers `GET /v1/tims/reduction/date-revisions/details?ids=…`
+and falls back to the read-only POST twin only for HTTP 404/405. Pinned date
+revisions are not replaced by a newer revision. TIMS run references resolve
+through the acquisition's linked fraction and its stored current/latest date.
+Missing, invisible and changed sources leave notes while other sources load.
+
+Source reads run on workers. First pages appear progressively; **Load more
+results** follows `X-Next-Cursor` on demand. Reads send `limit=200`, reuse the
+existing account/server ETag cache and connect/stall timeouts, and clear cached
+responses on sign-out. Closing/reopening the view revalidates its sources.
+The server must implement limits and cursors on LA session/sample result routes;
+older servers return a whole table even when a limit is requested. TIMS details
+are requested in batches of at most 200 ids, with no request per analysis.
+The status line reports request count and elapsed request time.
+
+Every row keeps a dataset key, source session/run, original point id, method,
+analysis date, instrument, sample and recorded basis. Unrecorded metadata stays
+explicitly unknown. Dataset toggles, saved colours/markers/dashes and editable
+view styles distinguish LA spots and TIMS fractions. Selection and hover identify
+the source. Fits use only explicit stored uncertainty branches at the chosen
+level. Missing components are never silently substituted. Reference-material,
+decay-constant and uncertainty differences require acknowledgement before
+pooling. Weighted means and concordia fits use the existing numerical routines;
+the view lists the exact source points and uncertainty level for each fit.
+No raw data are fetched or reduced by this view.
+
+CSV exports contain stored data only, with all four isotope ages, 207- and
+208-method corrected ages and stored preferred dates, including blank columns
+when an age was not stored. Every dataset has source/method/filter and recorded
+basis footnotes. No fit records, fit tables or fit rows are exported. The
+preferred-date rule remains the fixed 1000 Ma transition.

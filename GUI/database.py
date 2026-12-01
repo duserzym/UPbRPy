@@ -524,9 +524,43 @@ class DatabaseLinks(QtCore.QObject):
         elif target.kind == "session":
             self.open_session(target.server, target.identifier, code=target.code,
                               acquisition=target.acquisition, via=target.via, fresh=target.fresh)
+        elif target.kind == "compilation":
+            self.open_compilation(target.server, target.identifier, code=target.code)
         elif target.kind == "run":
             self.open_run(target.server, target.identifier, code=target.code,
                           acquisition=target.acquisition, via=target.via)
+
+    def open_compilation(self, server: str, compilation_id: str, *, code: str = "") -> None:
+        """Authorize a read-only compilation without opening or reducing raw data."""
+        title = "Open compilation"
+        if not self.require_available(title):
+            return
+        db = client()
+        try:
+            server = db.normalize_server(server)
+        except db.DatabaseError as error:
+            self.show_error(title, error)
+            return
+        self.remember_server(server)
+
+        def show():
+            from GUI.compilation_view import CompilationView
+
+            for view in self._flow_dialogs:
+                if (isinstance(view, CompilationView) and isValid(view)
+                        and view.identifier == compilation_id and view.reader.server == server
+                        and view.reader.account == db.stored_token(server)):
+                    view.show()
+                    view.raise_()
+                    view.activateWindow()
+                    return
+            view = CompilationView(self, server, compilation_id)
+            self._flow_dialogs.add(view)
+            view.destroyed.connect(lambda: self._flow_dialogs.discard(view))
+            view.show()
+            view.start()
+
+        self._authorize(server, code, show, title)
 
     def start_initial_target(
         self, target: LaunchTarget, *, deliver: Callable[[Callable[[], None]], None] | None = None,

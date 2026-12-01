@@ -45,7 +45,7 @@ class LaunchError(ValueError):
 @dataclass(frozen=True)
 class LaunchTarget:
     """One thing to open. ``kind`` is one of ``directory``, ``project``,
-    ``bundle_zip``, ``session``, ``run`` or ``auth_callback``."""
+    ``bundle_zip``, ``session``, ``run``, ``compilation`` or ``auth_callback``."""
 
     kind: str
     path: Path | None = None
@@ -60,15 +60,15 @@ class LaunchTarget:
 
     @property
     def is_url(self) -> bool:
-        return self.kind in {"session", "run", "auth_callback"}
+        return self.kind in {"session", "run", "compilation", "auth_callback"}
 
     @property
     def needs_database(self) -> bool:
         return self.is_url
 
     def describe(self) -> str:
-        if self.kind == "session":
-            return f"session {self.identifier} on {self.server}"
+        if self.kind in {"session", "compilation"}:
+            return f"{self.kind} {self.identifier} on {self.server}"
         if self.kind == "run":
             return f"run {self.identifier}" + (f" on {self.server}" if self.server else "")
         if self.kind == "auth_callback":
@@ -98,11 +98,13 @@ def parse_upbr_url(value: str) -> LaunchTarget:
     if not segments:
         raise LaunchError(f"{value!r} names nothing to open.")
     route = segments[0].lower()
-    if route in {"session", "run"}:
+    if route in {"session", "run", "compilation"}:
         if len(segments) != 2:
             raise LaunchError(f"Expected upbr://{route}/<id>, got {value!r}.")
-        if route == "session" and not server:
-            raise LaunchError("A upbr://session link needs ?server=<database URL>.")
+        if route in {"session", "compilation"} and not server:
+            raise LaunchError(f"A upbr://{route} link needs ?server=<database URL>.")
+        if route == "compilation" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,199}", segments[1]):
+            raise LaunchError("Invalid compilation id.")
         acquisition = query.get("acquisition", "")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._~-]{0,127}", acquisition):
             acquisition = ""
