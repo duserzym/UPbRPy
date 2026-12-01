@@ -1,1 +1,0 @@
-- Open saved UPb Lab compilations with `upbr://compilation/<id>?server=…`: read-only mixed LA/TIMS results, dataset styles and provenance, source-resolution notes, basis checks before pooled viewing fits, and data-only CSV exports with per-dataset footnotes.
