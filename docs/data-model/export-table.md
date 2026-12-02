@@ -185,6 +185,32 @@ long-term components in date space. Optional columns start disabled.
 | 10000Eu/Eu*/Yb_N | Loucks et al. (2024) | 10,000(Eu/Eu*)/Yb_N |  | Default | 10000 × Eu/Eu* / Yb_N | loucks2024 |
 | 1000(Ce/Nd)_N/Y | Loucks et al. (2024) | 1000(Ce/Nd)_N/Y |  | Default | 1000 × Ce_N / Nd_N / Y | loucks2024 |
 
+## Laser metadata columns
+
+These conditional columns follow Analysis. A field enters the catalogue only
+when at least one exported analysis has a linked value, including constant
+settings. Unlinked analyses have blank cells. Old settings dictionaries select
+all non-stage fields because choices use `excluded_columns`, rather than
+`optional_columns`. Stage fields additionally require `include_stage_coordinates=True`.
+
+| Key | Group | Label | Unit | Default/optional | Source quantity | Footnote ids |
+| --- | --- | --- | --- | --- | --- | --- |
+| laser_spot_um | Laser metadata | Spot size | µm | Default | LaserTieRow / AcquisitionLaser.spot_um | laser |
+| laser_fluence_j_cm2 | Laser metadata | Fluence | J/cm² | Default | LaserTieRow / AcquisitionLaser.fluence_j_cm2 | laser |
+| laser_rep_rate_hz | Laser metadata | Repetition rate | Hz | Default | LaserTieRow / AcquisitionLaser.rep_rate_hz | laser |
+| laser_shot_count | Laser metadata | Shots |  | Default | LaserTieRow / AcquisitionLaser.shot_count | laser |
+| laser_spot_shape | Laser metadata | Spot shape |  | Default | LaserTieRow / AcquisitionLaser.spot_shape | laser |
+| laser_output_pct | Laser metadata | Laser output | % | Default | LaserTieRow / AcquisitionLaser.output_pct | laser |
+| laser_scan_position | Laser metadata | Laser position |  | Default | LaserTieRow / AcquisitionLaser.scan_position | laser |
+| laser_on_s | Laser metadata | Laser on | s after acquisition start | Default | LaserTieRow.laser_on (cached acquisition-relative window) | laser |
+| laser_off_s | Laser metadata | Laser off | s after acquisition start | Default | LaserTieRow.laser_off (cached acquisition-relative window) | laser |
+| laser_duration_s | Laser metadata | Laser duration | s | Default | LaserTieRow.duration (cached firing duration) | laser |
+| laser_start | Laser metadata | Laser start | UTC | Default | AcquisitionLaser.laser_on_at (recorded UTC ISO text) | laser |
+| laser_end | Laser metadata | Laser end | UTC | Default | AcquisitionLaser.laser_off_at (recorded UTC ISO text) | laser |
+| Stage x (µm) | Laser metadata | Stage X | µm | Opt-in | LaserTieRow / AcquisitionLaser.stage_um[0] | laser |
+| Stage y (µm) | Laser metadata | Stage Y | µm | Opt-in | LaserTieRow / AcquisitionLaser.stage_um[1] | laser |
+| Stage z (µm) | Laser metadata | Stage Z | µm | Opt-in | LaserTieRow / AcquisitionLaser.stage_um[2] | laser |
+
 ## ExportSettings fields
 
 Frozen, validated settings serialize with `to_dict()` and
@@ -204,7 +230,7 @@ in the `.upbr` project. Old projects without that key use defaults.
 | excluded_columns | Empty | Disabled default column keys |
 | excluded_sheets | Empty | Disabled rich sheets in the default XLSX; subset of readme, methods, standards, qc; SI always has all five sheets |
 | csv_full_precision | False | Write full numeric precision in CSV instead of displayed values |
-| include_stage_coordinates | False | Include laser stage coordinates in exports; omitted from serialized settings when False |
+| include_stage_coordinates | False | Include stage coordinates in all export products; table fields also respect excluded_columns; omitted from serialized settings when False |
 | laboratory | Empty | Laboratory name |
 | laser_system | Empty | Laser system |
 | spot_diameter_um | Empty | Spot diameter in µm |
@@ -305,24 +331,37 @@ Serial numbers and software versions are not used as system names. Linked
 acquisitions among the exported spots supply the numeric fields: one value is
 shown plainly; several values produce a minimum–maximum range and a range note.
 
-Varying settings add columns in the Analysis group: `laser_spot_um`
-(Spot diameter, µm), `laser_rep_rate_hz` (Rep. rate, Hz), and
-`laser_fluence_j_cm2` (Fluence, J/cm²). Constant settings add no columns.
-Audit tables use these display headings with units. Laser values retain full
-precision in the files.
+The publication catalogue includes the populated fields listed under
+[Laser metadata columns](#laser-metadata-columns). Publication and Everything
+select non-stage fields; Minimal excludes all laser fields. Everything also
+explicitly enables stage coordinates. XLSX Table, CSV, Markdown and SI sample and
+standard data sheets use the same catalogue. The `laser` footnote identifies the
+`.lase log tied by spot number`, with recorded file names and SHA-256 hashes.
+It appears only when laser columns are selected. No source file is reopened.
+The export adds no fits or derived laser quantities. Scan type, pattern name and
+scan speed are not retained by the existing tie and are not reconstructed.
+
+Audit tables retain their existing varying spot-size, repetition-rate and
+fluence columns and display headings. Laser numeric values retain full precision.
+A loaded tie supplies its cached acquisition-relative on/off windows; a manifest
+supplies recorded UTC start/end timestamps. They use distinct keys and units.
 
 `ExportSettings.include_stage_coordinates` is a validated bool field with a False
 default. `to_dict()` omits it when False and writes it when True; `from_dict()`
 uses False when it is absent.
 
-The Settings tab's **Include stage coordinates in exports** checkbox defaults
-off, including for old settings dictionaries. Only an enabled option adds
-`Stage x (µm)`, `Stage y (µm)`, and `Stage z (µm)` to per-spot tables. The same
-choice controls audit CSVs, workbooks, supplements, notebooks, manifest data,
-and the project copy sent with a database reduction. Working `.upbr` projects
-retain their full laser tie. Free-text laser parser warnings are omitted from
-coordinate-free tie copies because they can quote malformed positions. Disabling coordinates does not remove workflow
-stage names from provenance.
+Stage X, Y and Z start unticked in the Laser metadata card. The existing
+`include_stage_coordinates` flag gates their visibility, and `excluded_columns`
+can hide individual axes after opt-in. Selecting any stage chip enables the
+flag; clearing all three disables it. The card checkbox is tristate and is the
+only master control. Publication and Minimal leave coordinates off; Everything
+turns them on. The default still matches Publication. The legacy Settings
+checkbox is hidden when the laser card is present.
+
+The same flag controls audit CSVs/workbooks, supplements, notebooks, manifests
+and exported project copies. Working `.upbr` projects retain their full tie.
+Coordinate-free replay copies omit parser warnings, which may quote malformed
+positions. Workflow stage names are retained.
 
 `reduction_manifest.json` gains `laser` only when laser metadata is present.
 It records source (`manifest`, `lase` or `database`), available log hashes and names, system/instrument,
@@ -352,3 +391,13 @@ output_path, *, export_settings=None, **project_options)` writes the filtered
 project copy. The underlying `write_reduction_project(...,
 include_stage_coordinates=None)` keeps working-file behaviour when omitted;
 export writers pass a bool explicitly.
+
+Studio stores excluded non-stage laser field keys under QSettings
+`publication_export_excluded_laser_columns` on accepted exports. A project with
+an explicit saved laser choice (workspace `export_laser_choice_saved`) or saved
+laser exclusions takes precedence; older projects without a laser
+choice start from Studio preferences. Empty exclusions mean all non-stage fields
+selected. Stage opt-in and axis choices are saved only with project export
+settings and never in this global preference; a new session starts
+coordinate-free. Exclusions for currently unavailable fields remain remembered.
+No-laser sessions add no laser group, columns or footnote.

@@ -90,6 +90,8 @@ def test_default_bundle_has_no_coordinates_in_any_file(tmp_path, source):
     assert not bundle.warnings
     assert set(bundle.files) == {p for p in bundle.directory.rglob("*") if p.is_file()}
     assert_no_coordinates(bundle.files)
+    table = build_export_table(pipeline)
+    assert not set(STAGE_COLUMNS).intersection(c.key for c in table.visible_columns())
     assert STAGE == next(iter(data_for(pipeline).spots.values()))["stage_um"]
 
 
@@ -102,9 +104,9 @@ def test_stage_opt_in_table_bundle_and_toggle(tmp_path, source):
     for key, value in zip(STAGE_COLUMNS, STAGE):
         assert table.rows[key].eq(value).all()
         assert key in {c.key for c in table.visible_columns()}
-    assert not set(STAGE_COLUMNS).intersection(original.rows)
+    assert not set(STAGE_COLUMNS).intersection(c.key for c in original.visible_columns())
     off = update_export_settings(table, replace(enabled, include_stage_coordinates=False))
-    assert not set(STAGE_COLUMNS).intersection(off.rows)
+    assert not set(STAGE_COLUMNS).intersection(c.key for c in off.visible_columns())
     assert "stage_um" not in off.context["manifest"]["laser"]
     bundle = export_reduction_bundle(pipeline, tmp_path / "on", export_settings=enabled, table=table)
     audit = pd.read_csv(bundle.directory / "spot_mean_results.csv")
@@ -126,7 +128,7 @@ def test_prefill_single_range_and_analyst_wins(source):
     assert not any(varies.values())
     table = build_export_table(pipeline)
     assert table.settings.spot_diameter_um == "20"
-    assert not any("laser_" + key in table.rows for key, _, _ in LASER_COLUMNS)
+    assert all("laser_" + key in table.rows for key, _, _ in LASER_COLUMNS)
     existing = dict(laser_system="Analyst system", spot_diameter_um="analyst spot",
                     repetition_rate_hz="analyst rep", fluence_j_cm2="analyst fluence")
     assert laser_export_prefill(data, existing=existing)[0] == existing
@@ -300,7 +302,7 @@ def test_exported_project_filters_tie_without_changing_saved_work(tmp_path):
     assert next(iter(pipeline.laser_tie.rows.values())).stage_um == STAGE
 
 
-def test_dialog_prefill_editable_and_stage_checkbox_offscreen(tmp_path):
+def test_dialog_prefill_editable_and_stage_chips_offscreen(tmp_path):
     QtWidgets = pytest.importorskip("PySide6.QtWidgets")
     from GUI.export_dialog import ExportResultsDialog
     from GUI.theme import build_application
@@ -313,11 +315,18 @@ def test_dialog_prefill_editable_and_stage_checkbox_offscreen(tmp_path):
         assert dialog.text_fields["spot_diameter_um"].text() == "20–40"
         assert not dialog.text_fields["laser_system"].isReadOnly()
         assert not dialog.stage_coordinates_check.isChecked()
-        dialog.stage_coordinates_check.setChecked(True)
+        assert dialog.stage_coordinates_check.isHidden()
+        assert not any(dialog.column_items[key].isChecked() for key in STAGE_COLUMNS)
+        dialog.column_items[STAGE_COLUMNS[0]].click()
         dialog.text_fields["spot_diameter_um"].setText("Analyst value")
         dialog.refresh_preview()
         assert dialog.export_settings().spot_diameter_um == "Analyst value"
         assert set(STAGE_COLUMNS).issubset(dialog.table.rows)
+        assert dialog.export_settings().include_stage_coordinates
+        assert STAGE_COLUMNS[0] in {column.key for column in dialog.table.visible_columns()}
+        assert not set(STAGE_COLUMNS[1:]).intersection(column.key for column in dialog.table.visible_columns())
+        dialog.column_items[STAGE_COLUMNS[0]].click()
+        assert not dialog.export_settings().include_stage_coordinates
         assert dialog.minimumSizeHint().width() <= 1280
         assert dialog.minimumSizeHint().height() <= 800
     finally:

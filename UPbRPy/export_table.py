@@ -24,8 +24,8 @@ from .constants import lambda_232, lambda_235, lambda_238
 from .results import weighted_mean_and_mswd
 from .export_citations import GROUPS, reference
 from .laser_exports import (
-    LASER_COLUMNS, STAGE_COLUMNS, laser_export_prefill, pipeline_laser_export_data,
-    laser_export_frame, without_stage_coordinates, export_manifest,
+    STAGE_COLUMNS, laser_export_prefill, pipeline_laser_export_data,
+    without_stage_coordinates, export_manifest,
 )
 from .thermometry import THERMOMETERS
 from .uncertainty import (
@@ -142,6 +142,36 @@ class Footnote:
     missing_fields: tuple[str, ...]
 
 
+# Keys map directly to retained tie/manifest fields, without reading the log.
+LASER_METADATA_COLUMNS = tuple(ExportColumn("laser_" + key, "Laser metadata", label, unit,
+    "laser" if kind == "number" else kind, footnotes=("laser",))
+    for key, label, unit, kind in (
+        ("spot_um", "Spot size", "µm", "number"),
+        ("fluence_j_cm2", "Fluence", "J/cm²", "number"),
+        ("rep_rate_hz", "Repetition rate", "Hz", "number"),
+        ("shot_count", "Shots", "", "int"),
+        ("spot_shape", "Spot shape", "", "text"),
+        ("output_pct", "Laser output", "%", "number"),
+        ("scan_position", "Laser position", "", "int"),
+        ("on_s", "Laser on", "s after acquisition start", "number"),
+        ("off_s", "Laser off", "s after acquisition start", "number"),
+        ("duration_s", "Laser duration", "s", "number"),
+        ("start", "Laser start", "UTC", "text"),
+        ("end", "Laser end", "UTC", "text"),
+    )) + tuple(ExportColumn(key, "Laser metadata", f"Stage {axis.upper()}", "µm", "laser", footnotes=("laser",))
+               for axis, key in zip("xyz", STAGE_COLUMNS))
+
+
+def laser_metadata_source(data, *, include_hash=True) -> str:
+    """Describe tied log provenance without opening source files."""
+    logs = []
+    for log in data.logs:
+        name = Path(log.get("file_name") or "unnamed log").name
+        digest = log.get("sha256")
+        logs.append(name + (f" (SHA-256 {digest})" if include_hash and digest else ""))
+    return ".lase log tied by spot number" + (": " + "; ".join(dict.fromkeys(logs)) if logs else "")
+
+
 @dataclass
 class ExportTable:
     rows: pd.DataFrame
@@ -183,10 +213,16 @@ def matching_column_preset(table: ExportTable, settings: ExportSettings) -> str 
     """Identify a preset using column choices with all rich sheets enabled."""
     if settings.excluded_sheets:
         return None
-    choices = set(settings.optional_columns), set(settings.excluded_columns)
+    keys = {column.key for column in table.columns}
+    has_stage_columns = bool(keys.intersection(STAGE_COLUMNS))
+    if not settings.include_stage_coordinates:
+        keys.difference_update(STAGE_COLUMNS)
+    choices = set(settings.optional_columns) & keys, set(settings.excluded_columns) & keys
     for name in ("publication", "everything", "minimal"):
+        if has_stage_columns and settings.include_stage_coordinates != (name == "everything"):
+            continue
         optional, excluded = export_column_preset(table, name)
-        if choices == (set(optional), set(excluded)):
+        if choices == (set(optional) & keys, set(excluded) & keys):
             return name
     return None
 
@@ -598,12 +634,22 @@ def high_204_note(record) -> str:
 
 
 def _laser_columns(rows, columns, data, settings):
-    rows = laser_export_frame(rows, data, include_stage_coordinates=settings.include_stage_coordinates)
-    added = [ExportColumn("laser_" + key, "Analysis", label, unit, "laser", footnotes=("session",))
-             for key, label, unit in LASER_COLUMNS if "laser_" + key in rows]
-    added += [ExportColumn(key, "Analysis", key.split(" (")[0], "µm", "laser")
-              for key in STAGE_COLUMNS if key in rows]
-    keys = {c.key for c in added} | set(STAGE_COLUMNS)
+    rows = rows.copy()
+    added = []
+    if data.source:
+        for column in LASER_METADATA_COLUMNS:
+            field = column.key.removeprefix("laser_")
+            if column.key in STAGE_COLUMNS:
+                axis = STAGE_COLUMNS.index(column.key)
+                mapping = {label: record["stage_um"][axis] for label, record in data.spots.items()
+                           if record.get("stage_um") is not None}
+            else:
+                mapping = {label: record.get(field) for label, record in data.spots.items()}
+            values = rows.spot_name.map(mapping)
+            if values.replace("", np.nan).notna().any():
+                rows[column.key] = values
+                added.append(column)
+    keys = {c.key for c in LASER_METADATA_COLUMNS} | set(STAGE_COLUMNS)
     columns = [c for c in columns if c.key not in keys]
     insert = next((i for i, c in enumerate(columns) if c.group != "Analysis"), len(columns))
     return rows, tuple([*columns[:insert], *added, *columns[insert:]])
@@ -903,6 +949,8 @@ def build_footnotes(table: ExportTable, pipeline: ReductionPipeline) -> list[Foo
         ("fluence_j_cm2", "fluence", settings.fluence_j_cm2, "J/cm²")]
     sentence("session", "; ".join(f"{label}: {fmt('session', field, value, unit)}" for field, label, value, unit in session_fields) + ".")
     data = context.get("laser_export_data")
+    if data is not None:
+        sentence("laser", laser_metadata_source(data) + ".")
     if data is not None:
         recorded, varies = laser_export_prefill(data, table.rows.spot_name)
         for field, label, unit in (("spot_diameter_um", "spot diameter", "µm"),
@@ -1205,7 +1253,7 @@ def footnotes_markdown(footnotes: Iterable[Footnote]) -> str:
     return "\n\n".join(f"{note.number}. {escape(note.text)}" for note in footnotes)
 
 
-__all__ = ["export_column_preset", "matching_column_preset", "CHONDRITE_REE", "ExportSettings", "ExportColumn", "ExportTable", "Footnote",
+__all__ = ["export_column_preset", "matching_column_preset", "CHONDRITE_REE", "LASER_METADATA_COLUMNS", "laser_metadata_source", "ExportSettings", "ExportColumn", "ExportTable", "Footnote",
            "build_export_table", "build_footnotes", "column_heading", "footnotes_text", "footnotes_markdown",
            "summarize_reference_materials_by_system", "secondary_summary_wide"]
 
@@ -1298,7 +1346,10 @@ def _table_footnotes(table):
                      f"spot diameter: {values['spot_diameter_um'] or 'not recorded'} µm; "
                      f"repetition rate: {values['repetition_rate_hz'] or 'not recorded'} Hz; "
                      f"fluence: {values['fluence_j_cm2'] or 'not recorded'} J/cm².")
-            return [legacy, Footnote("session", 2, text, ())]
+            notes = [legacy, Footnote("session", 2, text, ())]
+            if any(column.group == "Laser metadata" for column in table.visible_columns()):
+                notes.append(Footnote("laser", 3, laser_metadata_source(data) + ".", ()))
+            return notes
         return [legacy]
     source = SimpleNamespace(reference_library_path=table.context.get("reference_library_path"),
         standard_archive=pd.DataFrame.from_dict(table.context["reference_values"], orient="index"),

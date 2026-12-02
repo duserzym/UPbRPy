@@ -12,14 +12,41 @@ from GUI.theme import active_theme
 from UPbRPy.export_citations import group_info, reference
 from UPbRPy.export_table import (
     ExportColumn, ExportSettings, ExportTable, RICH_SHEETS, export_column_preset, export_table_preview,
-    update_export_settings,
+    update_export_settings, LASER_METADATA_COLUMNS, laser_metadata_source,
 )
 from UPbRPy.thermometry import THERMOMETERS
+from UPbRPy.laser_exports import STAGE_COLUMNS
 
 
 THERMOMETRY_FIELDS = ("a_sio2", "a_tio2", "pressure_gpa")
 SHEET_LABELS = dict(zip(RICH_SHEETS, (
     "README (metadata)", "Table S1 Methods", "Table S3 Standard data", "Table S4 QC")))
+
+LASER_PREFERENCE_KEY = "publication_export_excluded_laser_columns"
+
+
+def laser_export_defaults(settings, preferences, *, project_choice=None):
+    """Apply non-stage preferences only when a project has no laser choice."""
+    keys = {column.key for column in LASER_METADATA_COLUMNS}
+    if project_choice is None:
+        project_choice = bool(keys.intersection(settings.excluded_columns))
+    if project_choice:
+        return settings
+    keys.difference_update(STAGE_COLUMNS)
+    remembered = preferences.value(LASER_PREFERENCE_KEY, [])
+    if isinstance(remembered, str):
+        remembered = [remembered]
+    if not isinstance(remembered, (list, tuple)):
+        remembered = []
+    excluded = tuple(key for key in settings.excluded_columns if key not in keys) + tuple(
+        key for key in remembered if key in keys)
+    return replace(settings, excluded_columns=excluded)
+
+
+def remember_laser_export_choice(settings, preferences):
+    """Store non-stage exclusions, including an explicitly all-selected choice."""
+    keys = {column.key for column in LASER_METADATA_COLUMNS} - set(STAGE_COLUMNS)
+    preferences.setValue(LASER_PREFERENCE_KEY, sorted(keys.intersection(settings.excluded_columns)))
 
 
 def _reference_html(keys):
@@ -565,7 +592,11 @@ class ExportResultsDialog(QtWidgets.QDialog):
         self.csv_precision_check = QtWidgets.QCheckBox("CSV full precision")
         form.addRow(self.csv_precision_check)
         self.stage_coordinates_check = QtWidgets.QCheckBox("Include stage coordinates in exports")
-        form.addRow(self.stage_coordinates_check)
+        # The card's stage chips drive the same export flag; keep one control.
+        if "Laser metadata" not in self.group_items:
+            form.addRow(self.stage_coordinates_check)
+        else:
+            self.stage_coordinates_check.hide()
         self.text_fields = {}
         for key, label in (("laboratory", "Laboratory"), ("laser_system", "Laser system"),
                            ("spot_diameter_um", "Spot diameter (µm)"), ("repetition_rate_hz", "Repetition rate (Hz)"),
@@ -644,6 +675,9 @@ class ExportResultsDialog(QtWidgets.QDialog):
         self.schedule_preview()
 
     def _group_citation_html(self, group):
+        if group == "Laser metadata":
+            data = self.base_table.context["laser_export_data"]
+            return f"<p>{escape(laser_metadata_source(data))}</p>"
         if self.thermometer and group == self.thermometer.group:
             calibration = self._active_calibration()
             info = group_info(group)
@@ -659,10 +693,12 @@ class ExportResultsDialog(QtWidgets.QDialog):
         info = group_info(group)
         keys = ((self._active_calibration().reference,) if self.thermometer and group == self.thermometer.group
                 else info.references)
-        card.citation_label.setText(group if info.section == "literature" else reference(keys[0]).short if keys else "")
-        card.citation_row.setVisible(bool(keys))
+        source = (laser_metadata_source(self.base_table.context["laser_export_data"], include_hash=False)
+                  if group == "Laser metadata" else "")
+        card.citation_label.setText(source or (group if info.section == "literature" else reference(keys[0]).short if keys else ""))
+        card.citation_row.setVisible(bool(keys) or bool(source))
         card.search_text = " ".join((group, group_info(group).title,
-                                     *(reference(key).short + " " + reference(key).full() for key in keys))).casefold()
+                                     source, *(reference(key).short + " " + reference(key).full() for key in keys))).casefold()
         card.unverified_tag.setVisible(any(not reference(key).verified for key in keys))
         # The checkbox keeps its selection instruction; the header also carries the citation text.
         card.setToolTip(_plain_text(self._group_citation_html(group)))
@@ -727,6 +763,10 @@ class ExportResultsDialog(QtWidgets.QDialog):
     def _columns_changed(self, group):
         if self._applying:
             return
+        if group == "Laser metadata" and any(key in self.column_items for key in STAGE_COLUMNS):
+            with QtCore.QSignalBlocker(self.stage_coordinates_check):
+                self.stage_coordinates_check.setChecked(any(
+                    self.column_items[key].isChecked() for key in STAGE_COLUMNS if key in self.column_items))
         self._sync_group(group)
         self._update_preset_buttons()
         self.schedule_preview()
@@ -742,7 +782,9 @@ class ExportResultsDialog(QtWidgets.QDialog):
     def _column_choices(self):
         checked = {key for key, chip in self.column_items.items() if chip.isChecked()}
         return (tuple(c.key for c in self.base_table.columns if c.optional and c.key in checked),
-                tuple(c.key for c in self.base_table.columns if not c.optional and c.key in self.column_items and c.key not in checked))
+                tuple(c.key for c in self.base_table.columns if not c.optional and c.key in self.column_items and c.key not in checked
+                      and (c.key not in STAGE_COLUMNS or self.stage_coordinates_check.isChecked()))
+                + self._unavailable_laser_exclusions)
 
     def _update_preset_buttons(self):
         checked = {key for key, chip in self.column_items.items() if chip.isChecked()}
@@ -752,6 +794,7 @@ class ExportResultsDialog(QtWidgets.QDialog):
                 break
             optional, excluded = export_column_preset(self.base_table, name)
             expected = {col.key for col in self.base_table.columns if col.key in self.column_items
+                        and (col.key not in STAGE_COLUMNS or name == "everything")
                         and (col.key in optional if col.optional else col.key not in excluded)}
             if checked == expected:
                 selected = name
@@ -761,7 +804,8 @@ class ExportResultsDialog(QtWidgets.QDialog):
     def _apply_preset(self, name):
         optional, excluded = export_column_preset(self.base_table, name)
         self._set_settings(replace(self.export_settings(), optional_columns=optional,
-                                   excluded_columns=excluded, excluded_sheets=()))
+                                   excluded_columns=excluded, excluded_sheets=(),
+                                   include_stage_coordinates=name == "everything"))
         self.schedule_preview()
 
     def _filter_columns(self):
@@ -802,6 +846,9 @@ class ExportResultsDialog(QtWidgets.QDialog):
 
     def _set_settings(self, settings):
         self._applying = True
+        laser_keys = {column.key for column in LASER_METADATA_COLUMNS}
+        self._unavailable_laser_exclusions = tuple(key for key in settings.excluded_columns
+            if key in laser_keys and key not in self.column_items)
         try:
             for key, chip in self.sheet_items.items():
                 with QtCore.QSignalBlocker(chip):
@@ -811,7 +858,8 @@ class ExportResultsDialog(QtWidgets.QDialog):
                 if col.key in self.column_items:
                     chip = self.column_items[col.key]
                     with QtCore.QSignalBlocker(chip):
-                        chip.setChecked(col.key in settings.optional_columns if col.optional else col.key not in settings.excluded_columns)
+                        chip.setChecked((settings.include_stage_coordinates or col.key not in STAGE_COLUMNS)
+                            and (col.key in settings.optional_columns if col.optional else col.key not in settings.excluded_columns))
             with QtCore.QSignalBlocker(self.discordance_combo):
                 self.discordance_combo.setCurrentText(settings.discordance_definition)
             self._thermometry_values = {key: getattr(settings, key) for key in THERMOMETRY_FIELDS}

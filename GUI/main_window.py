@@ -80,7 +80,7 @@ from GUI.colour_picker import ColourPicker
 from GUI.change_guard import ChangeGuard, confirm_change, copy_session, sync_change_controls
 from GUI.wheel_guard import install_wheel_guard
 from GUI.database_panel import DatabasePanel, SUBMIT_STEP, is_submit_step
-from GUI.export_dialog import ExportResultsDialog
+from GUI.export_dialog import ExportResultsDialog, laser_export_defaults, remember_laser_export_choice
 from GUI.gc_policy import install as install_gc_policy
 from GUI.theme import NeumorphicFrame, WallpaperWidget, active_theme, apply_theme, paint_wallpaper
 from GUI.widgets import (
@@ -122,7 +122,7 @@ from GUI.update_widgets import CheckUpdatesButton, VersionChip
 from GUI.workflows import WORKFLOW_PRESETS, format_import_defaults, get_workflow_preset, infer_workflow_preset
 from UPbRPy.io import SELECTION_METHODS, selection_method_label
 from UPbRPy.autosave import selection_autosave_path
-from UPbRPy.export_table import ExportSettings, build_export_table
+from UPbRPy.export_table import ExportSettings, build_export_table, LASER_METADATA_COLUMNS
 from UPbRPy.pipeline import PIPELINE_STAGE_BY_ID, PipelineStage
 from UPbRPy.project import laser_qc_record, write_reduction_project
 from UPbRPy.qtegra import companion_folder, detect_format, UnsupportedQtegraFormat
@@ -1293,6 +1293,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         if not self.session.loaded:
             return ""
         payload = {
+            **({"export_laser_choice_saved": True} if getattr(self, "_export_laser_choice_saved", False) else {}),
             **({"laser_offer_declined": True} if self.session.laser_offer_declined else {}),
             **({"laser_log": self.session.laser_tie.to_dict()} if self.session.laser_tie is not None else {}),
             **({"laser_qc": laser_qc_record(self.session.experiment)}
@@ -5421,6 +5422,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             "review_depth_colormap": self.results_table.depth_colormap_combo.currentText(),
             "bias_controls": self.bias_controls.state(),
             "export_settings": self.export_settings.to_dict(),
+            **({"export_laser_choice_saved": True} if getattr(self, "_export_laser_choice_saved", False) else {}),
             "review_show_glasses": self.results_table.show_glasses(),
             "spot_folder_overrides": dict(self._spot_folder_overrides),
             "empty_spot_folders": list(self.session.experiment.attrs.get("studio_empty_spot_folders", [])),
@@ -5705,6 +5707,8 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
 
         workspace = restored.workspace
         self.export_settings = ExportSettings.from_dict(workspace.get("export_settings", {}))
+        self._export_laser_choice_saved = bool(workspace.get("export_laser_choice_saved", False)
+            or {column.key for column in LASER_METADATA_COLUMNS}.intersection(self.export_settings.excluded_columns))
         self.results_table.set_spot_colour_mode(str(workspace.get(
             "review_spot_colour", self.results_table.spot_colour_mode())))
         self.results_table.set_depth_colormap(str(workspace.get(
@@ -6088,6 +6092,12 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             self.refresh_view()
 
         def open_dialog(table) -> None:
+            starting = (laser_export_defaults(table.settings, self.settings,
+                project_choice=getattr(self, "_export_laser_choice_saved", False))
+                if any(column.group == "Laser metadata" for column in table.columns) else table.settings)
+            if starting != table.settings:
+                from UPbRPy.export_table import update_export_settings
+                table = update_export_settings(table, starting)
             dialog = ExportResultsDialog(table, self,
                 folder=str(self.settings.value("publication_export_folder", "") or Path(self.session.directory).parent),
                 file_stem=Path(self.session.directory).stem + "_results_table",
@@ -6098,6 +6108,9 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                 if result != QtWidgets.QDialog.DialogCode.Accepted:
                     return
                 self.export_settings = dialog.export_settings()
+                if "Laser metadata" in dialog.group_items:
+                    remember_laser_export_choice(self.export_settings, self.settings)
+                    self._export_laser_choice_saved = True
                 target = dialog.folder_edit.text().strip()
                 self.settings.setValue("publication_export_folder", target)
                 self.update_project_window_title()
@@ -6202,6 +6215,8 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         project_path: str | Path | None = None,
     ) -> None:
         """Install a worker-produced session and refresh lightweight widgets."""
+        if project_path is None and not getattr(self, "_installing_project", False):
+            self._export_laser_choice_saved = False
         if getattr(self, "change_guard", None) is not None:
             self.change_guard.clear()
         for timer in (self._selection_edit_timer, self._selection_recompute_timer, self._selection_autosave_timer):

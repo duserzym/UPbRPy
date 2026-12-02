@@ -56,6 +56,13 @@ def laser_export_data(experiment, *, manifest=None, laser_tie=None) -> LaserExpo
         row = raw.get(renames.get(label, label))
         if row is not None:
             spots[label] = {name: getattr(row, name) for name in (*ABLATION_FIELDS, "stage_um")}
+            spots[label]["scan_position"] = row.scan_position
+            if laser_tie is not None:
+                spots[label].update({name: getattr(row, source) for name, source in (
+                    ("on_s", "laser_on"), ("off_s", "laser_off"), ("duration_s", "duration"))})
+            else:
+                spots[label].update({name: value.isoformat() if value is not None else None
+                    for name, value in (("start", row.laser_on_at), ("end", row.laser_off_at))})
             spots[label]["log_sha256"] = (laser_tie.sha256 if laser_tie is not None else row.log_sha256)
     return LaserExportData(source, logs, spots)
 

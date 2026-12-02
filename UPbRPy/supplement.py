@@ -212,6 +212,10 @@ def _selected(sessions, info):
     frames, omitted = [], 0
     for i, session in enumerate(sessions):
         rows = session.table.rows.copy()
+        visible = {c.key for c in session.table.visible_columns()}
+        for column in session.table.columns:
+            if column.group == "Laser metadata" and column.key not in visible:
+                rows[column.key] = np.nan
         if "run_order" not in rows:
             rows["run_order"] = np.arange(len(rows))
         unknown = rows.role.eq("unknown")
@@ -720,6 +724,7 @@ def _write_methods(book, sessions, info, references):
 def _write_data(book, sessions, samples, rows, *, standards=False):
     visible = {c.key for s in sessions for c in s.table.visible_columns()}
     catalogue = list(dict((c.key, c) for s in sessions for c in s.table.columns).values())
+    catalogue.sort(key=lambda c: {"Analysis": 0, "Laser metadata": 1}.get(c.group, 2))
     trace_start = next((i for i, c in enumerate(catalogue) if c.group == "Concentrations"), len(catalogue))
     trace_groups = {c.group for c in catalogue[trace_start:]}
     columns = [c for c in catalogue if c.key in visible]
@@ -759,7 +764,7 @@ def _write_data(book, sessions, samples, rows, *, standards=False):
         for record in group.sort_values(["_session", "run_order"], kind="stable").to_dict("records"):
             record["_session_label"] = sessions[record["_session"]].label
             for col, column in enumerate(columns):
-                if record["role"] == "glass" and column.group not in {"Analysis", "Composition", "Concentrations"}:
+                if record["role"] == "glass" and column.group not in {"Analysis", "Laser metadata", "Composition", "Concentrations"}:
                     continue
                 value = record.get(column.key)
                 code = _excel_format(column)

@@ -36,6 +36,26 @@ sessions, except that rutile and titanite sessions get their own thermometer.
   metadata. Every preset enables all workbook sheets; excluding a sheet shows
   **Custom**.
 
+When a session has linked laser records, **Laser metadata** follows **Analysis**
+in Core table. Expand it to select individual fields, or use its card checkbox
+for all or none. Populated non-stage fields start selected, even if their value
+is constant throughout the session. Publication includes these fields; Minimal
+excludes them. Stage X, Y and Z start unticked. Selecting any stage chip enables
+coordinate exports; clearing all three disables them. Everything explicitly
+enables stage coordinates too. Missing ties give blank cells, and sessions
+without laser data have no laser card. The source line and information button
+identify the tied log.
+
+The selected fields appear in XLSX Table, CSV, Markdown and the SI workbook's
+sample and standard data sheets. A laser footnote records the log file name and
+hash when available. The same stage opt-in controls coordinates in audit and
+replay files, notebooks, manifests and exported project copies. Studio exports
+existing tied values without fitting or calculating laser quantities. Accepted
+laser field choices become Studio defaults
+for sessions without a saved project choice; a project's saved choice wins.
+Stage choices are saved only in the project, so new sessions always start
+coordinate-free.
+
 The thermometer card shows the calibration and the assumed values it needs:
 
 | Mineral | Calibrations | Assumed values |
