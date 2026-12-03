@@ -1,0 +1,65 @@
+{
+  "input": {
+    "206Pb/238U": [
+      0.14,
+      0.22
+    ],
+    "206Pb/238U_2e": [
+      0.003,
+      0.005
+    ],
+    "207Pb/206Pb": [
+      0.36,
+      0.44
+    ],
+    "207Pb/206Pb_2e": [
+      0.004,
+      0.006
+    ],
+    "208Pb/232Th": [
+      0.19,
+      0.28
+    ],
+    "208Pb/232Th_2e": [
+      0.004,
+      0.005
+    ],
+    "Th/U": [
+      0.8,
+      1.2
+    ],
+    "206Pb/204Pb": [
+      45.0,
+      52.0
+    ],
+    "206Pb/204Pb_2e": [
+      0.4,
+      0.6
+    ],
+    "206Pb/208Pb": [
+      0.5,
+      0.55
+    ],
+    "206Pb/208Pb_2e": [
+      0.003,
+      0.004
+    ]
+  },
+  "fixed": {
+    "common_pb206_pb204": 18.2,
+    "common_pb207_pb204": 15.4,
+    "common_pb208_pb204": 38.1
+  },
+  "hashes": {
+    "stacey_kramers_204": "654a81308c8d9bd6620fbdb1023d40c56b4204ce9bea1d4f38641c9ddcaa8394",
+    "stacey_kramers_all": "61f20ea8a09565ff1977e1d705d43425fc487715402f3e26ec89ff6d80d932d3",
+    "None_204": "7065fb03add079c0e95df84c8360e72024e8a47ab9be459a7d073768a61b83a0",
+    "None_all": "f4e52b92eee1270277be525d24a79c172a6da40ce84513d4be5b61b42a1f80c8"
+  },
+  "byte_hashes": {
+    "stacey_kramers_204": "cff55cdd296baee7b305755c9a0e50bcc632a1f3d1be877c85f32fd7a931903c",
+    "stacey_kramers_all": "529b3844c1f7ced7db96e56f1641c70882986556198baf51e999048952fedfaf",
+    "None_204": "f8f339856f1ee0cbf8cf4be6b630a392f0a85121fccaaca34a04d4c41bb68317",
+    "None_all": "cbeda9cc74224c8b627bff33eb1999b3824552c2731aa0050e8c9d51ba8c0163"
+  }
+}

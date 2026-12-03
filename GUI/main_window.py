@@ -4003,6 +4003,12 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         decision_title.setObjectName("SectionTitle")
         decision_layout.addRow(decision_title)
 
+        from GUI.common_pb_picker import CommonPbSourceControls
+        from GUI.laser_upload import upload_server
+        self.common_pb_source = CommonPbSourceControls(lambda: upload_server(self), parent=self)
+        self.common_pb_source.changed.connect(self.on_common_pb_source_changed)
+        decision_layout.addRow(self.common_pb_source)
+
         self.common_pb_method_combo = StyledComboBox()
         for label, method in (
             ("No common-Pb correction", "none"),
@@ -4316,6 +4322,11 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             self.session_polynomial_degree_spin.setValue(int(self.session.session_fit_options.get("polynomial_degree", self.workflow_preset.session_polynomial_degree)))
             self.session_running_mean_window_spin.setValue(int(self.session.session_fit_options.get("running_mean_window", 5)))
             self.session_exponential_decay_spin.setValue(float(self.session.session_fit_options.get("exponential_initial_decay", 0.001)))
+            self.common_pb_source.restore(self.session.common_pb_options)
+            self.common_pb_method_combo.setEnabled(self.session.common_pb_options.get("common_pb_model") != "none")
+            self.common_pb_source.mineral = self.session.workflow_key
+            if 'sample' in self.session.experiment and not self.session.experiment.empty:
+                self.common_pb_source.sample = str(self.session.experiment.iloc[0]['sample'])
             decision_index = self.common_pb_method_combo.findData(
                 self.session.common_pb_method
             )
@@ -4916,6 +4927,23 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             return
         self.session.secondary_standards = values
         self.invalidate_final_decisions()
+        self._refresh_workflow_status()
+
+    def on_common_pb_source_changed(self) -> None:
+        """Pin the selected initial-Pb source in the pipeline configuration."""
+        if self._is_populating:
+            return
+        try:
+            options = self.common_pb_source.options()
+        except ValueError:
+            return
+        self.session.common_pb_options = options
+        self.common_pb_method_combo.setEnabled(options.get('common_pb_model') != 'none')
+        if options.get('common_pb_model') == 'none':
+            self.session.common_pb_method = 'none'
+            with QtCore.QSignalBlocker(self.common_pb_method_combo):
+                self.common_pb_method_combo.setCurrentIndex(0)
+        self.invalidate_uncertainty_products()
         self._refresh_workflow_status()
 
     @confirm_change('Common-Pb method', 'common_pb_method_combo', 'finalize')

@@ -230,7 +230,7 @@ class ReviewFitPanel(QtWidgets.QWidget):
         form.addRow("Model", self.model_combo)
         self.anchor_combo = QtWidgets.QComboBox()
         for label, key in (("None", "none"), ("Common 207Pb/206Pb", "common_pb"),
-                           ("Stacey–Kramers", "stacey_kramers"), ("Age (Ma)", "age")):
+                           ("Stacey–Kramers", "stacey_kramers"), ("Age (Ma)", "age"), ("Measured common Pb", "measured")):
             self.anchor_combo.addItem(label, key)
         form.addRow("Anchor", self.anchor_combo)
         self.anchor_value = QtWidgets.QDoubleSpinBox()
@@ -242,6 +242,10 @@ class ReviewFitPanel(QtWidgets.QWidget):
         self.anchor_sigma.setDecimals(6)
         self.anchor_sigma.setRange(0, 10000)
         form.addRow("± 1s", self.anchor_sigma)
+        self.measured_common_pb = None
+        self.measured_button = QtWidgets.QPushButton("Choose measured common Pb…")
+        self.measured_button.clicked.connect(self._choose_measured)
+        form.addRow(self.measured_button)
         self.decay_check = QtWidgets.QCheckBox("Decay constants")
         form.addRow(self.decay_check)
         self.resamples = QtWidgets.QSpinBox()
@@ -299,17 +303,21 @@ class ReviewFitPanel(QtWidgets.QWidget):
         return dict(enabled=self.fit_button.isChecked(), together=self.together.isChecked(),
                     model=self.model_combo.currentIndex()+1, anchor=self.anchor_combo.currentData(),
                     anchor_value=self.anchor_value.value(), anchor_sigma=self.anchor_sigma.value(),
+                    measured_common_pb=self.measured_common_pb,
                     decay=self.decay_check.isChecked(), resamples=self.resamples.value(), seed=self.seed.value())
 
     def restore_settings(self, settings: dict) -> None:
         """Apply saved fit settings without writing them back as user defaults."""
         self._restoring = True
+        self.measured_common_pb = settings.get("measured_common_pb")
         try:
             for key, control in (("enabled", self.fit_button), ("together", self.together), ("decay", self.decay_check)):
                 if key in settings:
                     control.setChecked(bool(settings[key]))
             self.model_combo.setCurrentIndex(max(0, min(2, int(settings.get("model", 1))-1)))
             self.anchor_combo.setCurrentIndex(max(0, self.anchor_combo.findData(settings.get("anchor", "none"))))
+            if settings.get("anchor") == "measured" and self.measured_common_pb:
+                self.set_measured_common_pb(self.measured_common_pb)
             for key, control in (("anchor_value", self.anchor_value), ("anchor_sigma", self.anchor_sigma),
                                  ("resamples", self.resamples), ("seed", self.seed)):
                 if key in settings:
@@ -341,7 +349,32 @@ class ReviewFitPanel(QtWidgets.QWidget):
         self._fit_view_pending = self._was_enabled
         self.invalidate()
 
+    def _choose_measured(self):
+        from GUI.common_pb_picker import MeasuredCommonPbDialog, studio_context
+        try:
+            server, sample, mineral = studio_context(self)
+            dialog = MeasuredCommonPbDialog(server, sample=sample, mineral=mineral,
+                pinned=self.measured_common_pb, parent=self)
+            if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+                self.set_measured_common_pb(dialog.composition.to_dict())
+        except ValueError as error:
+            self.readout.setPlainText(str(error))
+
+    def set_measured_common_pb(self, value):
+        from UPbRPy.common_pb_measured import MeasuredCommonPb
+        measured = MeasuredCommonPb.from_dict(value)
+        self.measured_common_pb = measured.to_dict()
+        v, sigma = measured.anchor()
+        with QtCore.QSignalBlocker(self.anchor_value), QtCore.QSignalBlocker(self.anchor_sigma):
+            self.anchor_value.setValue(v)
+            self.anchor_sigma.setValue(sigma)
+        self.measured_button.setText(f"Measured 207/206 {v:.7g} ± {sigma:.3g} (1σ)…")
+        self.measured_button.setToolTip("\n".join(r['revision_id'] for r in measured.records))
+        self.anchor_combo.setCurrentIndex(self.anchor_combo.findData('measured'))
+        self._changed()
+
     def _anchor_enabled(self):
+        self.measured_button.setVisible(self.anchor_combo.currentData() == 'measured')
         enabled = self.anchor_combo.currentData() in {"common_pb", "age"}
         self.anchor_value.setEnabled(enabled)
         self.anchor_sigma.setEnabled(enabled)
@@ -350,7 +383,8 @@ class ReviewFitPanel(QtWidgets.QWidget):
         self._anchor_enabled()
         if not self._restoring:
             blocker = QtCore.QSignalBlocker(self.anchor_value)
-            self.anchor_value.setValue(1000 if self.anchor_combo.currentData() == "age" else .85)
+            if self.anchor_combo.currentData() != "measured":
+                self.anchor_value.setValue(1000 if self.anchor_combo.currentData() == "age" else .85)
             del blocker
         self._changed()
 
@@ -445,7 +479,15 @@ class ReviewFitPanel(QtWidgets.QWidget):
         branch = "with_calibration" if canvas._include_calibration_uncertainty else "no_calibration"
         stem = "err_corr" if canvas._diagram == "wetherill" else "tw_rho"
         rho_column = next((c for c in (f"{stem}_{branch}", stem) if c in frame), None)
-        anchor = Anchor(settings["anchor"], settings["anchor_value"], settings["anchor_sigma"])
+        if settings['anchor'] == 'measured':
+            from UPbRPy.common_pb_measured import MeasuredCommonPb
+            if not settings.get('measured_common_pb'):
+                self.readout.setPlainText('Choose measured common Pb before fitting.')
+                return []
+            value, sigma = MeasuredCommonPb.from_dict(settings['measured_common_pb']).anchor()
+            anchor = Anchor('common_pb', value, sigma)
+        else:
+            anchor = Anchor(settings["anchor"], settings["anchor_value"], settings["anchor_sigma"])
         scopes = []
         for label, scope in groups:
             excluded = sorted(set(scope.spot_name.astype(str)) & self.review.excluded_spots)
@@ -465,7 +507,7 @@ class ReviewFitPanel(QtWidgets.QWidget):
             if depth:
                 kwargs.update(groups=used.spot_name.astype(str).to_numpy(),
                               order=numeric("signal_relative_time") if "signal_relative_time" in used else np.arange(len(used)))
-            scopes.append(dict(label=str(label), points=(x, y, sx/2, sy/2, rho), kwargs=kwargs,
+            scopes.append(dict(measured_common_pb=settings.get("measured_common_pb") if settings["anchor"] == "measured" else None, label=str(label), points=(x, y, sx/2, sy/2, rho), kwargs=kwargs,
                                depth=depth, n_total=len(scope), n_valid=int(valid.sum()), excluded=excluded,
                                excluded_count=len(scope)-len(used),
                                items=list(dict.fromkeys(used.loc[valid, "spot_name"].astype(str))),
@@ -494,7 +536,7 @@ class ReviewFitPanel(QtWidgets.QWidget):
         self._workers.pop(generation, None)
 
     def _record_scope_metadata(self, record, scope):
-        metadata = dict(label=scope["label"], view=self.view_name, uncertainty_branch=scope["branch"],
+        metadata = dict(measured_common_pb=scope.get("measured_common_pb"), label=scope["label"], view=self.view_name, uncertainty_branch=scope["branch"],
                         items=scope["items"], excluded=scope["excluded"], n_total=scope["n_total"],
                         excluded_count=scope["excluded_count"])
         changed = any(record.get(key) != value for key, value in metadata.items())

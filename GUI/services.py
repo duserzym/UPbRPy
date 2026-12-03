@@ -211,7 +211,7 @@ def pipeline_config_from_session(
     )
     if isinstance(detector_calibration, str):
         detector_calibration = {"mode": detector_calibration}
-    common_pb_options = dict(retained_config.common_pb_options)
+    common_pb_options = dict(session.common_pb_options or retained_config.common_pb_options)
     if session.common_pb_uncertainty_preset_name == "none":
         common_pb_options.pop("common_pb_uncertainty_preset_name", None)
     else:
@@ -1079,6 +1079,7 @@ def restore_session_from_project(
         config.session.options,
         exponential_default=0.001,
     )
+    session.common_pb_options = dict(config.common_pb_options)
     session.common_pb_method = config.decision.common_pb_method
     session.common_pb_uncertainty_preset_name = str(
         config.common_pb_options.get(

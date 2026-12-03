@@ -304,6 +304,24 @@ class CompilationView(QtWidgets.QDialog):
         fit_layout.setSpacing(0)
         for button in (self.mean, self.fit):
             fit_layout.addWidget(button)
+        from GUI.common_pb_picker import CommonPbAnchorControls
+        self.fit_options = QtWidgets.QToolButton()
+        self.fit_options.setText('Fit options')
+        self.fit_options.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
+        fit_menu = QtWidgets.QMenu(self.fit_options)
+        options = QtWidgets.QWidget()
+        options_form = QtWidgets.QVBoxLayout(options)
+        self.fit_model = QtWidgets.QComboBox()
+        for label in ('Analytical errors only', 'Equal weights, errors ignored', 'Analytical errors + excess scatter'):
+            self.fit_model.addItem(label)
+        options_form.addWidget(self.fit_model)
+        self.anchor_controls = CommonPbAnchorControls(self.reader.server, parent=self)
+        options_form.addWidget(self.anchor_controls)
+        action = QtWidgets.QWidgetAction(fit_menu)
+        action.setDefaultWidget(options)
+        fit_menu.addAction(action)
+        self.fit_options.setMenu(fit_menu)
+        controls.addWidget(self.fit_options)
         controls.addWidget(fit_group)
         controls.addWidget(self.age)
         controls.addStretch(1)
@@ -387,6 +405,8 @@ class CompilationView(QtWidgets.QDialog):
         self.table.selectionModel().selectionChanged.connect(self.table_selected)
         self.mean.clicked.connect(lambda: self.pool('mean'))
         self.fit.clicked.connect(lambda: self.pool('concordia'))
+        self.anchor_controls.changed.connect(self.invalidate_fit)
+        self.fit_model.currentIndexChanged.connect(self.invalidate_fit)
         self.more.clicked.connect(self.load_more)
         self.export.clicked.connect(self.export_data)
         links.signed_in_changed.connect(self.account_changed)
@@ -497,6 +517,8 @@ class CompilationView(QtWidgets.QDialog):
         else:
             counts = frame.groupby('dataset', sort=False).size()
             scope = f'{len(frame)} points available · ' + '; '.join(f'{name}: {count}' for name, count in counts.items())
+        samples=frame['sample'].dropna().astype(str).unique() if 'sample' in frame else []
+        self.anchor_controls.sample=str(samples[0]) if len(samples)==1 else ''
         heading = f'{scope}\n{self.level.currentText()} ({self.level.currentData()}) · input and displayed errors 2σ · select points to limit a fit.'
         points = '\n'.join(f'{r.dataset} · {r.analysis} [{r.spot_name}]' for r in frame.head(12).itertuples())
         if len(frame) > 12:
@@ -606,11 +628,21 @@ class CompilationView(QtWidgets.QDialog):
         scope = f'{title} · {self.level.currentData()} · input and displayed errors 2σ\n{points}'
         arrays = [values[c].to_numpy(dtype=float) for c in columns]
         diagram = 'wetherill' if self.diagram.currentIndex() == 0 else 'tera_wasserburg'
+        try:
+            anchor = self.anchor_controls.anchor() if kind != 'mean' else None
+        except ValueError as error:
+            self.readout.setPlainText(str(error))
+            return
+        measured_provenance = self.anchor_controls.provenance() if kind != 'mean' else None
+        fit_model = self.fit_model.currentIndex()+1
         def calculate():
             if kind == 'mean':
                 return weighted_mean_and_mswd(*arrays)
             x, y, sx, sy, rho = arrays
-            return fit_record(fit_discordia(x, y, sx/2, sy/2, rho, space=diagram))
+            record = fit_record(fit_discordia(x, y, sx/2, sy/2, rho, space=diagram,
+                                             model=fit_model, anchor=anchor))
+            record['measured_common_pb'] = measured_provenance
+            return record
         def done(result):
             if not isValid(self) or generation != self.generation:
                 return
@@ -618,7 +650,10 @@ class CompilationView(QtWidgets.QDialog):
                 body = 'Weighted mean ' + format_value_with_uncertainty(result['weighted_mean'], result['weighted_mean_2e']) + ' Ma (2σ)'
                 probability = result['probability']
             else:
+                self.last_fit_record = result
                 lines = []
+                if measured_provenance:
+                    lines.append("Measured common Pb · pinned revisions: " + ", ".join(r["revision_id"] for r in measured_provenance["records"]))
                 for which in ('lower', 'upper'):
                     age = result.get(which + '_age_ma', np.nan)
                     if np.isfinite(age):

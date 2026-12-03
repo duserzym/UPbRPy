@@ -1085,6 +1085,116 @@ def _wetherill_model2(x, y, sx, sy, rho, anchor, decay):
     return line
 
 
+def _common_pb_tw_isoplotr(x, y, sx, sy, rho, model, anchor, decay):
+    """IsoplotR 6.6 anchored TW likelihood (ludwig.R).
+
+    Models 1/3 use propagated Wetherill coordinates. Model 2 uses TW
+    orthogonal residuals, sample SD, and fixes the anchor regardless of sigma.
+    IsoplotR's numerical Hessian uses 0.001 steps in log parameters.
+    """
+    u = decay.u238_u235
+    X, Y = u*y/x, 1/x
+    vx = (u*sx*y/x**2)**2+(u*sy/x)**2-2*u*u*y*rho*sx*sy/x**3
+    vy = sx*sx/x**4
+    cxy = u*y*sx*sx/x**4-u*rho*sx*sy/x**3
+    free_anchor = model == 1 and anchor.sigma > 0
+    free_disp = model == 3 and anchor.sigma <= 0
+    fixed_slope = 1/(anchor.value*u)
+    initial_variance = vy+fixed_slope**2*vx-2*fixed_slope*cxy
+    initial_intercept = np.sum((Y-fixed_slope*X)/initial_variance)/np.sum(1/initial_variance)
+    roots = intersect_concordia(initial_intercept,fixed_slope,'wetherill',decay)
+    age = next((t for t in roots if t > 0),1000.)
+    theta0 = [np.log(age)]
+    midpoint = np.log(decay.lambda_238/(fixed_slope*decay.lambda_235))/(decay.lambda_235-decay.lambda_238)
+    bounds = [(np.log(max(age/np.exp(2),1e-6)), np.log(midpoint))]
+    if free_anchor:
+        theta0.append(np.log(anchor.value))
+        _, minimum_ratio = concordia_xy(midpoint,'tera_wasserburg',decay)
+        bounds.append((float(np.log(minimum_ratio)),np.log(anchor.value)+2))
+    if free_disp:
+        theta0.append(np.log(np.median(sy))); bounds.append((np.log(np.median(sy))-10,np.log(anchor.value)))
+
+    def unpack(theta):
+        t = np.exp(theta[0])
+        a0 = np.exp(theta[1]) if free_anchor else anchor.value
+        w = np.exp(theta[-1]) if free_disp else (anchor.sigma if model == 3 else 0.)
+        R8, R5 = np.expm1(decay.lambda_238*t), np.expm1(decay.lambda_235*t)
+        return t,a0,w,R8,R5
+
+    def objective(theta):
+        t,a0,w,R8,R5 = unpack(theta)
+        if model == 2:
+            b = -R8*(a0-R5/(u*R8))
+            residual = (y-a0-b*x)/np.sqrt(1+b*b)
+            variance = np.var(residual,ddof=1)
+            return .5*(len(x)*np.log(2*np.pi*variance)+np.sum(residual**2)/variance)
+        b = 1/(a0*u)
+        a = R8-b*R5
+        r = Y-a-b*X
+        variance = vy+b*b*vx-2*b*cxy
+        value = .5*np.sum(np.log(vx*vy-cxy*cxy))+.5*np.log(2*np.pi)
+        if model == 3 and w:
+            # First project with analytical errors only, as getc0SSLL does.
+            delta_x = r*(b*vx-cxy)/variance
+            common_x = X-R5+delta_x
+            extra = (w*common_x/(u*a0*a0))**2
+            # The source adds common-Pb variance to Wetherill Y only.
+            determinant_ratio = 1+extra*vx/(vx*vy-cxy*cxy)
+            variance = variance+extra
+            value += .5*np.log(determinant_ratio).sum()
+        value += .5*np.sum(r*r/variance)
+        if free_anchor:
+            value += .5*((a0-anchor.value)/anchor.sigma)**2+np.log(anchor.sigma*np.sqrt(2*np.pi))
+        return float(value)
+
+    def gradient(theta, bounded=False):
+        h=.001
+        eye=np.eye(len(theta))*h
+        if bounded:
+            # R optim clips numeric gradient steps to the parameter bounds;
+            # optimHess evaluates its central differences without bounds.
+            lower,upper=np.asarray(bounds).T
+            out=[]
+            for i,d in enumerate(eye):
+                plus=np.minimum(theta+d,upper)
+                minus=np.maximum(theta-d,lower)
+                out.append((objective(plus)-objective(minus))/(plus[i]-minus[i]))
+            return np.array(out)
+        return np.array([(objective(theta+d)-objective(theta-d))/(2*h) for d in eye])
+    fit = minimize(objective,np.array(theta0),jac=lambda theta: gradient(theta,bounded=True),method='L-BFGS-B',bounds=bounds,
+                   options={'ftol':np.finfo(float).eps*1e7,'gtol':0.,'maxiter':100,'maxls':20,'maxcor':5})
+    if not fit.success and len(theta0) == 1:
+        start = np.asarray(theta0)
+        tolerance = np.sqrt(np.finfo(float).eps)
+        fit = minimize(objective,start,method='Nelder-Mead',options={
+            'initial_simplex':np.array([start,start+.1*np.abs(start)]),
+            'xatol':np.inf,'fatol':tolerance*(abs(objective(start))+tolerance),
+            'maxiter':500,'maxfev':500})
+    theta = fit.x
+    h=.001
+    eye=np.eye(len(theta))*h
+    H=np.column_stack([(gradient(theta+d)-gradient(theta-d))/(2*h) for d in eye])
+    C=_inverse((H+H.T)/2)
+    t,a0,w,R8,R5=unpack(theta)
+    b=-R8*a0+R5/u
+    J=np.zeros((2,len(theta)))
+    J[1,0]=t*(-decay.lambda_238*(R8+1)*a0+decay.lambda_235*(R5+1)/u)
+    if free_anchor:
+        J[0,1]=a0; J[1,1]=-R8*a0
+    cov=J@C@J.T
+    residual=Y-(R8-R5/(a0*u))-X/(a0*u)
+    variance=vy+vx/(a0*u)**2-2*cxy/(a0*u)
+    S=float(np.sum(residual**2/variance))
+    df=len(x)-len(theta)
+    line=LineFit(float(a0),float(b),cov,S/df,float(chi2.sf(S,df)),df,len(x),'tera_wasserburg',
+                 model=model,anchor=anchor,converged=bool(fit.success),theta_names=tuple(['logt']+(['loga0'] if free_anchor else [])+(['logw'] if free_disp else [])),
+                 theta=theta,theta_cov=C)
+    if model == 3:
+        line.dispersion=float(w);line.dispersion_units='207Pb/206Pb'
+        line.dispersion_sigma=float(w*np.sqrt(max(C[-1,-1],0))) if free_disp else 0.
+    return line
+
+
 def _total_least_squares(x, y):
     xm, ym = x.mean(), y.mean()
     C = np.cov(np.vstack([x - xm, y - ym]))
@@ -1227,7 +1337,9 @@ def fit_discordia(x, y, sx, sy, rho=0.0, *, space: str = "tera_wasserburg", mode
         raise ValueError(f"this fit needs at least {minimum} usable points; {n} given")
     notes: list[str] = []
 
-    if model == 2 and space == "wetherill":
+    if anchor.kind == "common_pb" and space == "tera_wasserburg":
+        line = _common_pb_tw_isoplotr(x, y, sx, sy, rho, model, anchor, decay)
+    elif model == 2 and space == "wetherill":
         line = _wetherill_model2(x, y, sx, sy, rho, anchor, decay)
     elif anchor.kind == "none" and model == 1:
         line = york_fit(x, y, sx, sy, rho, space=space)
@@ -1349,7 +1461,7 @@ def fit_discordia(x, y, sx, sy, rho=0.0, *, space: str = "tera_wasserburg", mode
         with np.errstate(divide="ignore", invalid="ignore"):
             r76 = 1.0 / (line.slope * u)
             r76_sigma = float(abs(r76 / line.slope) * np.sqrt(cov_line[1, 1]))
-    if anchor.kind == "common_pb" and (anchor.sigma <= 0 or model == 3):
+    if anchor.kind == "common_pb" and (anchor.sigma <= 0 or model == 3 or (model == 2 and space == "tera_wasserburg")):
         r76, r76_sigma = anchor.value, 0.0
     if anchor.kind == "stacey_kramers" and lower is not None:
         r76 = float(stacey_kramers_76(lower.age_ma, decay))

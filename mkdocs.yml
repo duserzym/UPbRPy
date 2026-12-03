@@ -100,6 +100,7 @@ nav:
       - Choosing an export: guide/choosing-an-export.md
       - Trace-element groups and thermometers: guide/trace-element-indices.md
       - Uncertainty and publication exports: uncertainty_and_publication_exports.md
+      - Measured common Pb: measured_common_pb.md
       - Regression methods: isochron_regression.md
   - Reference:
       - Data model: data-model/index.md

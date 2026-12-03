@@ -53,6 +53,7 @@ class ReductionSession:
             "exponential_initial_decay": 0.001,
         }
     )
+    common_pb_options: dict[str, object] = field(default_factory=dict)
     common_pb_method: str = "none"
     common_pb_uncertainty_preset_name: str = "none"
     include_calibration_uncertainty: bool = True

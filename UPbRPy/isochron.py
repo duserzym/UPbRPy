@@ -599,6 +599,7 @@ def apply_204pb_common_pb_correction(
     data,
     *,
     common_pb_model: str | None = "stacey_kramers",
+    measured_common_pb=None,
     common_pb206_pb204: float | str | None = None,
     common_pb207_pb204: float | str | None = None,
     common_pb208_pb204: float | str | None = None,
@@ -632,6 +633,29 @@ def apply_204pb_common_pb_correction(
 
     if not isinstance(data, pd.DataFrame):
         raise TypeError("data must be a pandas DataFrame")
+    if common_pb_model == "measured":
+        from .common_pb_measured import MeasuredCommonPb
+        measured = (measured_common_pb if isinstance(measured_common_pb, MeasuredCommonPb)
+                    else MeasuredCommonPb.from_dict(measured_common_pb or {}))
+        values = measured.resolved
+        covariance = measured.covariance()
+        sigmas = np.sqrt(np.diag(covariance))
+        correlations = tuple(covariance[i, j]/(sigmas[i]*sigmas[j])
+                             for i, j in ((0, 1), (0, 2), (1, 2)))
+        result = apply_204pb_common_pb_correction(
+            data, common_pb_model=None,
+            common_pb206_pb204=values['r64'], common_pb207_pb204=values['r74'],
+            common_pb208_pb204=values['r84'],
+            common_pb206_pb204_1s=sigmas[0], common_pb207_pb204_1s=sigmas[1],
+            common_pb208_pb204_1s=sigmas[2], common_pb_correlations=correlations,
+            initial_age_ma=initial_age_ma, max_iterations=max_iterations,
+            tolerance_ma=tolerance_ma, stacey_kramers_u238_u235=stacey_kramers_u238_u235)
+        result.attrs['measured_common_pb'] = measured.to_dict()
+        for key in ('mass_204_common_pb_correction', 'common_pb_correction'):
+            if key in result.attrs:
+                result.attrs[key] = {**result.attrs[key], 'model': 'measured',
+                    'revision_ids': [r['revision_id'] for r in measured.records]}
+        return result
     if common_pb_model not in (None, "stacey_kramers"):
         raise ValueError("common_pb_model must be None or 'stacey_kramers'")
     fixed_specs = (
@@ -1052,6 +1076,7 @@ def apply_common_pb_corrections(
     data,
     *,
     common_pb_model: str | None = "stacey_kramers",
+    measured_common_pb=None,
     common_pb207_pb206: float | str | None = None,
     common_pb206_pb208: float | str | None = None,
     common_pb207_pb206_1s: float = 0.001,
@@ -1099,6 +1124,39 @@ def apply_common_pb_corrections(
 
     if not isinstance(data, pd.DataFrame):
         raise TypeError("data must be a pandas DataFrame")
+    if common_pb_model == "none":
+        return data.copy()
+    if common_pb_model == "measured":
+        from .common_pb_measured import MeasuredCommonPb
+        measured = (measured_common_pb if isinstance(measured_common_pb, MeasuredCommonPb)
+                    else MeasuredCommonPb.from_dict(measured_common_pb or {}))
+        # 204 uses the full three-ratio covariance; the independent extra
+        # uncertainty is added separately to each derived correction ratio.
+        frame = data.copy()
+        if include_204_method and {'206Pb/204Pb', '206Pb/208Pb'}.issubset(frame.columns):
+            frame = apply_204pb_common_pb_correction(
+                frame, common_pb_model='measured', measured_common_pb=measured,
+                initial_age_ma=initial_age_ma, max_iterations=max_iterations,
+                tolerance_ma=tolerance_ma, stacey_kramers_u238_u235=stacey_kramers_u238_u235)
+        result = apply_common_pb_corrections(
+            frame, common_pb_model=None, include_204_method=False,
+            common_pb207_pb206=measured.r76, common_pb206_pb208=measured.r68,
+            common_pb207_pb206_1s=measured.ratio_sigma('r76'),
+            common_pb206_pb208_1s=measured.ratio_sigma('r68'),
+            th_u_relative_1s=th_u_relative_1s, initial_age_ma=initial_age_ma,
+            max_iterations=max_iterations, tolerance_ma=tolerance_ma,
+            age_bounds_ma=age_bounds_ma, max_208_th_u=max_208_th_u,
+            u238_u235=u238_u235, stacey_kramers_u238_u235=stacey_kramers_u238_u235,
+            ratio_68_column=ratio_68_column, ratio_68_2s_column=ratio_68_2s_column,
+            ratio_76_column=ratio_76_column, ratio_76_2s_column=ratio_76_2s_column,
+            ratio_82_column=ratio_82_column, ratio_82_2s_column=ratio_82_2s_column,
+            th_u_column=th_u_column)
+        result.attrs['measured_common_pb'] = measured.to_dict()
+        for key in ('mass_204_common_pb_correction', 'common_pb_correction'):
+            if key in result.attrs:
+                result.attrs[key] = {**result.attrs[key], 'model': 'measured',
+                    'revision_ids': [r['revision_id'] for r in measured.records]}
+        return result
     if common_pb_model not in (None, "stacey_kramers"):
         raise ValueError("common_pb_model must be None or 'stacey_kramers'")
     if common_pb_model is None and (

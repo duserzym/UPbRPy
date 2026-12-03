@@ -1095,7 +1095,14 @@ def build_footnotes(table: ExportTable, pipeline: ReductionPipeline) -> list[Foo
     initial_pb = ("Initial Pb follows Stacey and Kramers (1975), doi:10.1016/0012-821X(75)90088-6. "
                   if common_options.get("common_pb_model", "stacey_kramers") == "stacey_kramers"
                   else "Initial Pb uses the configured fixed composition. ")
-    if common_options:
+    measured = common_options.get('measured_common_pb')
+    if common_options.get('common_pb_model') == 'measured' and isinstance(measured, dict):
+        initial_pb = 'Initial Pb uses measured compositions; pinned revisions: ' + ', '.join(
+            f"{r.get('label', 'Measured composition')} [{r.get('revision_id', 'not recorded')}]" for r in measured.get('records', [])) + '. '
+        initial_pb += f"Combination: {measured.get('combine')}; extra relative 1σ: {measured.get('extra_rel_1s_pct', 0):g}%. "
+    elif common_options.get('common_pb_model') == 'none':
+        initial_pb = 'No initial-Pb composition correction is applied. '
+    elif common_options:
         initial_pb += "Common-Pb options: " + "; ".join(f"{key} = {value}" for key, value in sorted(common_options.items())) + ". "
     sentence("corrections", f"Per-spot baselines are subtracted; baseline-mean uncertainty {propagated}. "
         + ". ".join(model_text) + ". "
