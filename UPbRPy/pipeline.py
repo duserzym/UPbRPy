@@ -51,8 +51,8 @@ if TYPE_CHECKING:
 
 PIPELINE_FORMAT_VERSION = 2
 # Bump whenever a saved setting is added to or changes meaning in
-# PipelineConfig or any nested settings dataclass.
-SETTINGS_SCHEMA_VERSION = 1
+# PipelineConfig or any nested settings dataclass, including option dictionaries.
+SETTINGS_SCHEMA_VERSION = 2
 
 
 class NewerFileError(ValueError):

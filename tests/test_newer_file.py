@@ -167,6 +167,8 @@ def test_bundle_origin_does_not_rewrite_newer_project(pipeline, tmp_path):
 
 
 def test_settings_schema_field_snapshot():
+    # Schema 2 also adds measured common-Pb snapshots inside common_pb_options;
+    # dictionary keys are not represented by the dataclass field snapshot.
     snapshot = {
         "PipelineConfig": "automatic_flags common_pb_calibration common_pb_options concentration_standards decision depth_calibration detector_calibration downhole export_settings internal_standard_channel material primary_68_standard primary_76_standard primary_82_standard primary_channel ratio_aggregation ratio_names reference_overrides secondary_standards selection_method selection_options session uncertainty workflow_key",
         "FitSettings": "method options outlier_sigma",
@@ -179,6 +181,6 @@ def test_settings_schema_field_snapshot():
     classes = (PipelineConfig, FitSettings, ReductionDecision, AutomaticFlagSettings,
                UncertaintySettings, LinearDepthCalibration, ExportSettings)
     actual = {cls.__name__: sorted(item.name for item in fields(cls)) for cls in classes}
-    assert SETTINGS_SCHEMA_VERSION == 1 and actual == {k: v.split() for k, v in snapshot.items()}, (
+    assert SETTINGS_SCHEMA_VERSION == 2 and actual == {k: v.split() for k, v in snapshot.items()}, (
         "Saved settings changed: bump SETTINGS_SCHEMA_VERSION and update this snapshot"
     )
