@@ -81,8 +81,9 @@ notes = "Canonical initial/common-Pb ratio; reciprocal and cross-ratios are deri
 role = "radiogenic_ratio"
 unit = "ratio"
 status = "provisional"
-source = "woodhead2001"
-notes = "Bulk-glass isotope-ratio reference retained under the legacy star-column convention."
+source = "boise_upbr26_archive"
+locator = "Analyte & Standards Archive, K36-K38"
+notes = "Legacy Boise UPbR26 derivation retained numerically under the star-column calibration convention. NIST glasses contain depleted uranium: Zimmer et al. (2014) report 238U/235U = 419.19 for NIST610; the stored triads imply about 420 (610) and 418 (612), not natural uranium. No 612 isotope ratio is assigned here. Stored 206Pb/238U and 208Pb/232Th appear to be mass-basis ratios pending review. Relabelling as total ratios would change existing calibration outputs and is deferred."
 
 [standards."NIST610".measurements.values]
 "206Pb/238U*" = 0.22370958918231776

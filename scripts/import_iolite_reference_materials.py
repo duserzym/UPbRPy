@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
 import re
 from collections import OrderedDict
@@ -254,7 +255,7 @@ def _append_group(
 
 
 def convert_iolite_file(path: Path, output_root: Path) -> tuple[str, int]:
-    """Convert one iolite JSON file and return its manifest path and row count."""
+    """Convert one JSON file; return its manifest path and duplicate count."""
     document = json.loads(path.read_text(encoding="utf-8-sig"))
     properties = document.get("Properties") or {}
     matrix = str(properties.get("Matrix") or "unspecified").strip()
@@ -277,11 +278,22 @@ def convert_iolite_file(path: Path, output_root: Path) -> tuple[str, int]:
 
     groups: OrderedDict[tuple[str, str, str], OrderedDict[str, dict]] = OrderedDict()
     duplicate_count = 0
+    unavailable_ratios = []
     for result in document.get("Results") or []:
         quantity, role, unit, scale = _classify_result(result, matrix, description)
         raw_value = result.get("Value")
         if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
             raise ValueError(f"{path.name}/{quantity} has a nonnumeric value")
+        if raw_value == 0:
+            if role == "radiogenic_ratio" and quantity in {
+                "206Pb/238U*", "207Pb/235U*", "207Pb/206Pb*", "208Pb/232Th*",
+                "238U/206Pb*", "206Pb/207Pb*",
+            }:
+                unavailable_ratios.append(quantity)
+            logging.getLogger(__name__).warning(
+                "%s/%s: skipped zero-valued iolite placeholder", path.name, quantity,
+            )
+            continue
         value = float(raw_value) * scale
         raw_uncertainty = result.get("Uncertainty")
         uncertainty = None
@@ -301,6 +313,8 @@ def convert_iolite_file(path: Path, output_root: Path) -> tuple[str, int]:
             raise ValueError(f"{path.name} contains conflicting values for {quantity}")
         group[quantity] = candidate
 
+    if not groups:
+        raise ValueError(f"{path.name} has no nonzero reference values.")
     lines = [
         (
             "# Imported iolite reference-material record; kept separate from "
@@ -315,6 +329,10 @@ def convert_iolite_file(path: Path, output_root: Path) -> tuple[str, int]:
         f"origin = {_quoted(origin)}",
         "",
     ]
+    documented = {quantity for values in groups.values() for quantity in values}
+    unavailable_ratios = sorted(set(unavailable_ratios) - documented)
+    if unavailable_ratios:
+        lines.append("unavailable_ratios = " + json.dumps(sorted(set(unavailable_ratios))))
     for group_key, values in groups.items():
         _append_group(lines, standard_id, group_key, values)
     destination.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")

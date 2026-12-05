@@ -2,7 +2,7 @@
 
 `UPbRPy/reference_materials/` bundles a pinned MIT-licensed snapshot of
 [upb-standards](https://github.com/duserzym/upb-standards), revision
-`e00070088b5e0f70edb28ad1c87147e9a1008966`. The wide CSV library and the
+`1fd9cd1cb3dd0475b6fd20e4ba3347ef148fbaa0`. The wide CSV library and the
 `standard_archive_legacy` / `standard_archive_csv` exports have been removed.
 
 ```python
@@ -191,8 +191,9 @@ normalizations:
 - exact duplicate result rows are collapsed; the import contained one such
   duplicate Zr entry in `G_NIST610.json`.
 
-Zero values are retained rather than guessed to be missing, because some may
-be meaningful while others are clearly placeholders. Suspect records remain
+Zero-valued iolite placeholders are skipped and logged. Positive values and
+reported uncertainties are preserved without reinterpreting one as the other.
+Suspect records remain
 `provisional` and carry their iolite origin. Source-free files cite the
 explicit `iolite_unattributed` registry entry. These values should not be
 promoted to `recommended` until they have been checked against a primary
@@ -228,3 +229,45 @@ conventions and audit notes from upb-standards.
 Legacy-only names `Zirconia`, `MADJCU`, `MOA`, `MOM`, `TC`, `RTFT`,
 and `RC` are not available. They should return only through an upstream
 record with identifiable provenance and a value-level review.
+
+## December 2026 ratio audit
+
+WC-1's 0.85 +/- 0.04 is initial `207Pb/206Pb_i` (2sd, Roberts et al.
+2017, doi:10.1002/2016GC006784). The radiogenic 207/206 is derived from the
+254.4 Ma age when derived values are enabled. A documented-only archive has no
+radiogenic 207/206 for WC-1: selecting it as a primary then raises an error
+naming the material and ratio. Accepted-date displays leave missing ratios
+blank. Calibration never substitutes total ratios for radiogenic ratios.
+
+NIST610 and NIST612 retain every stored numerical value. Their Pb/U and Pb/Th
+provenance is the legacy Boise UPbR26 Analyte & Standards Archive, K36-K38 and
+L36-L38; Woodhead and Hergt (2001) remains the source for Pb isotope composition.
+The glasses contain depleted uranium (238U/235U = 419.19 for NIST610 in Zimmer
+et al. 2014). The stored 206/238 and 208/232 appear to use a mass basis and
+remain provisional pending review. Relabelling these legacy calibration
+columns as total ratios would remove existing calibration targets, so that
+change is deferred. No natural-uranium correction was applied.
+
+LTSE's provisional initial Pb is the Stacey-Kramers model at 560.83 Ma:
+206/204 = 17.817981877915678, 207/204 = 15.576762037367164 and
+208/204 = 37.59403107446067. These replace a copied Temora composition;
+they are model values, not measured SLZC common Pb. Consequently LTSE
+reference-initial common-Pb corrections and Tera-Wasserburg calibrations can
+change. Its radiogenic calibration ratios remain unchanged.
+
+Zero iolite placeholders are omitted, including zero concentrations. The
+importer logs each skipped zero; it does not reinterpret an uncertainty as a
+value. A standard can declare `unavailable_ratios = ["208Pb/232Th*"]` beside
+`aliases` to prevent an absent target from being invented from a general age.
+This field is retained in normalized-table and archive `attrs`, overlays and
+merged-library exports. It is used for the removed MAD, McClure, Temora2 and
+Plesovice Th-Pb placeholders. The declaration must contain unique supported
+derivable ratio names and cannot overlap a stored measurement. Consumers that
+predate this field must be updated before loading these records. Other
+age-derived targets retain their existing behavior.
+
+`require_reference_ratio(archive, standard, quantity)` returns a finite positive
+stored or archive-derived reference ratio. A missing, zero, nonfinite or
+explicitly unavailable primary target raises `ValueError` with the material
+and quantity. Both nominal and Tera-Wasserburg downhole and session correction
+paths validate their targets; TW diagnostics use the same rule.

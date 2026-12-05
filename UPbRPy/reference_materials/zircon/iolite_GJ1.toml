@@ -38,7 +38,6 @@ notes = "Imported from an iolite JSON reference-material record. Element concent
 "146Nd" = 0.59
 "208Pb" = 25.7
 "141Pr" = 0.03
-"29Si" = 0.0
 "147Sm" = 1.42
 "159Tb" = 1.95
 "232Th" = 9.51
@@ -60,7 +59,6 @@ notes = "Imported without numerical reinterpretation from an iolite JSON referen
 "176Hf/177Hf" = 0.282
 "206Pb/204Pb" = 71975.0
 "207Pb/204Pb" = 7430.5
-"208Pb/204Pb" = 0.0
 
 [[standards."IOLITE_Z_GJ1".measurements]]
 role = "radiogenic_ratio"

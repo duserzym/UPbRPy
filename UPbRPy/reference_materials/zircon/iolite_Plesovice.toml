@@ -3,6 +3,7 @@ format_version = 2
 material = "zircon"
 
 [standards."IOLITE_Z_PLESOVICE"]
+unavailable_ratios = ["208Pb/232Th*"]
 aliases = ["Z_Plesovice"]
 description = "Plesovice Zircon, natural standard"
 origin = "iolite:Z_Plesovice.json; Data Source: Slama et al., 2008, Chem. Geol. 249, 1-35"
@@ -27,7 +28,6 @@ notes = "Imported without numerical reinterpretation from an iolite JSON referen
 [standards."IOLITE_Z_PLESOVICE".measurements.values]
 "206Pb/238U*" = 0.05368
 "207Pb/235U*" = 0.394
-"208Pb/232Th*" = 0.0
 "207Pb/206Pb*" = 0.05325
 "206Pb/208Pb*" = 31.2138
 
@@ -40,8 +40,6 @@ notes = "Imported without numerical reinterpretation from an iolite JSON referen
 
 [standards."IOLITE_Z_PLESOVICE".measurements.values]
 "206Pb/204Pb" = 51930.0
-"207Pb/204Pb" = 0.0
-"208Pb/204Pb" = 0.0
 "176Hf/177Hf" = 0.282482
 
 [[standards."IOLITE_Z_PLESOVICE".measurements]]

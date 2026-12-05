@@ -33,8 +33,9 @@ notes = "Canonical initial/common-Pb ratio; reciprocal and cross-ratios are deri
 role = "radiogenic_ratio"
 unit = "ratio"
 status = "provisional"
-source = "paces1993"
-notes = "Documented radiogenic ratio; reciprocal and linked ratios are derived."
+source = "boise_upbr26_archive"
+locator = "Analyte & Standards Archive, FC1 column"
+notes = "Legacy stored aggregate ratios attributed by the Boise sheet to Schoene et al. (2007), not Paces and Miller (1993). Schoene et al. (2006/2007) attribution requires recovery of the exact publication and aliquot selection; the available evidence does not establish a published weighted mean. Values retained pending that review. Reciprocal and linked ratios are derived."
 
 [standards."FC1".measurements.values]
 "206Pb/238U*" = 0.18522

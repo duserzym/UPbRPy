@@ -116,9 +116,9 @@ EXPECTED = {
     "LTSE": {
         "29Si": 151443.22960004435,
         "91Zr": 487760.24454904505,
-        "206Pb/204Pb_i": 18.076074416,
-        "207Pb/204Pb_i": 18.076074416 / 1.1606485235997472,
-        "208Pb/204Pb_i": 18.076074416 / 0.47745654851370506,
+        "206Pb/204Pb_i": 17.817981877915678,
+        "207Pb/204Pb_i": 15.576762037367164,
+        "208Pb/204Pb_i": 37.59403107446067,
         "206Pb/238U*": 0.0908962,
         "207Pb/235U*": 0.738832,
         "206Pb/238U_age": 560.83,
@@ -212,7 +212,9 @@ def test_new_material_provenance_separates_published_and_archive_values():
     assert row["208Pb/232Th*"] == pytest.approx(np.expm1(4.9475e-11 * 560.83e6), rel=1e-3)
     assert row["207Pb/206Pb*"] == pytest.approx(0.738832 / 0.0908962 / common_U238_U235)
     archive_values = ltse.loc[ltse["role"].eq("initial_ratio")]
-    assert set(archive_values["source"]) == {sources["boise_upbr26plus_2026"]["display"]}
+    assert set(archive_values["source"]) == {sources["stacey1975"]["display"]}
+    assert archive_values["notes"].str.contains("model", case=False).all()
+    assert not archive_values["notes"].str.contains("column T", regex=False).any()
     assert set(archive_values["status"]) == {"provisional"}
     assert sources["boise_upbr26plus_2026"]["kind"] == "lab_compilation"
     assert sources["boise_upbr26plus_2026"]["status"] == "provisional"

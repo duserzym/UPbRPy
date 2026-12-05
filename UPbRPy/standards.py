@@ -106,7 +106,11 @@ ROLE_UNITS = {
 }
 
 _MATERIAL_KEYS = {"format_version", "material", "standards"}
-_STANDARD_KEYS = {"aliases", "description", "origin", "measurements"}
+_STANDARD_KEYS = {"aliases", "description", "origin", "measurements", "unavailable_ratios"}
+_DERIVABLE_RATIOS = frozenset({
+    "206Pb/238U*", "207Pb/235U*", "207Pb/206Pb*", "208Pb/232Th*",
+    "238U/206Pb*", "206Pb/207Pb*",
+})
 _MEASUREMENT_KEYS = {
     "role",
     "unit",
@@ -360,6 +364,7 @@ def _load_toml_measurements(root, *, is_overlay=False) -> tuple[pd.DataFrame, di
     sources = _load_source_registry(root, source_filename)
 
     records = []
+    unavailable_ratios = {}
     seen_standards = set()
     for filename in material_files:
         if not isinstance(filename, str) or not filename.lower().endswith(".toml"):
@@ -390,6 +395,13 @@ def _load_toml_measurements(root, *, is_overlay=False) -> tuple[pd.DataFrame, di
                 _STANDARD_KEYS,
                 f"Standard {standard!r}",
             )
+            blocked = definition.get("unavailable_ratios", [])
+            if (not isinstance(blocked, list)
+                    or any(not isinstance(q, str) or q not in _DERIVABLE_RATIOS for q in blocked)
+                    or len(blocked) != len(set(blocked))):
+                raise ValueError(f"Standard {standard!r} has invalid unavailable_ratios.")
+            if blocked:
+                unavailable_ratios[standard] = tuple(blocked)
             aliases = definition.get("aliases", [])
             description = definition.get("description", "")
             origin = definition.get("origin", "")
@@ -428,6 +440,8 @@ def _load_toml_measurements(root, *, is_overlay=False) -> tuple[pd.DataFrame, di
                         f"Measurement group for {standard!r} requires values."
                     )
                 for quantity, raw_value in values.items():
+                    if quantity in blocked:
+                        raise ValueError(f"{standard}/{quantity} is both documented and unavailable.")
                     records.append(
                         _measurement_record(
                             standard=standard,
@@ -441,6 +455,7 @@ def _load_toml_measurements(root, *, is_overlay=False) -> tuple[pd.DataFrame, di
                     )
 
     measurements = pd.DataFrame.from_records(records, columns=REQUIRED_COLUMNS)
+    measurements.attrs["unavailable_ratios"] = unavailable_ratios
     return measurements, sources
 
 
@@ -590,6 +605,14 @@ def _load_standard_measurements(path: str | Path | None = None, *, is_overlay=Fa
     if measurements["value"].isna().any():
         bad_rows = measurements.index[measurements["value"].isna()].tolist()
         raise ValueError(f"standards v2 contains nonnumeric values in rows {bad_rows}.")
+
+    ratio_rows = measurements["role"].isin({
+        "radiogenic_ratio", "initial_ratio", "isotope_ratio", "total_ratio",
+    })
+    invalid_ratios = ratio_rows & (~np.isfinite(measurements["value"]) | (measurements["value"] <= 0))
+    if invalid_ratios.any():
+        labels = [f"{r.standard}/{r.quantity}" for r in measurements.loc[invalid_ratios].itertuples()]
+        raise ValueError("Reference ratios must be finite and positive: " + ", ".join(labels))
 
     invalid_roles = sorted(set(measurements["role"]) - VALID_ROLES)
     if invalid_roles:
@@ -797,7 +820,11 @@ def _apply_overlay(measurements, extra, manifest, marker):
     displays = [entry["display"].strip() for entry in merged_sources.values()]
     if len(displays) != len(set(displays)):
         raise ValueError("Source display citations must be unique across base and overlay.")
+    unavailable = {name: values for name, values in measurements.attrs.get("unavailable_ratios", {}).items()
+                   if name not in replaced}
+    unavailable.update(extra.attrs.get("unavailable_ratios", {}))
     measurements = pd.concat([remaining, extra], ignore_index=True)
+    measurements.attrs["unavailable_ratios"] = unavailable
     measurements.attrs["sources"] = merged_sources
     return measurements
 
@@ -874,6 +901,9 @@ def write_merged_library(target: str | Path, base=None, overlay=_AUTO_OVERLAY) -
             aliases = first.aliases.split(";") if first.aliases else []
             text = [f"format_version = {ARCHIVE_FORMAT_VERSION}", f"material = {quoted(first.material)}",
                     f"[{table}]", "aliases = [" + ", ".join(map(quoted, aliases)) + "]"]
+            blocked = measurements.attrs.get("unavailable_ratios", {}).get(name, ())
+            if blocked:
+                text += ["unavailable_ratios = [" + ", ".join(map(quoted, blocked)) + "]"]
             for record in records.itertuples(index=False):
                 text += [f"\n[[{table}.measurements]]"]
                 internal = record.status == "internal_unpublished"
@@ -935,10 +965,47 @@ def _fill_if_missing(
     value,
 ) -> None:
     """Assign a finite derived value without replacing a documented value."""
+    if quantity in archive.attrs.get("unavailable_ratios", {}).get(standard, ()):
+        return
     if value is None or not np.isfinite(value):
         return
     if quantity not in archive.columns or pd.isna(archive.loc[standard, quantity]):
         archive.loc[standard, quantity] = float(value)
+
+
+def _require_positive_target(known_ratio, standard, ratio_name):
+    try:
+        value = float(known_ratio)
+    except (TypeError, ValueError):
+        value = np.nan
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError(
+            f"Reference material {standard!r} has no usable {ratio_name} calibration ratio "
+            "(a finite positive reference value is required)."
+        )
+    return value
+
+
+def require_reference_ratio(archive: pd.DataFrame, standard: str, quantity: str) -> float:
+    """Return a finite positive calibration ratio, including archive-derived values.
+
+    Missing or explicitly unavailable quantities raise ValueError naming the
+    material and quantity. Total ratios are never substituted for radiogenic
+    ratios. Build the archive with include_derived=True to use accepted ages.
+    """
+    value = archive.loc[standard].get(quantity, np.nan)
+    try:
+        ratio = float(value)
+    except (TypeError, ValueError):
+        ratio = np.nan
+    if (quantity in archive.attrs.get("unavailable_ratios", {}).get(standard, ())
+            or not np.isfinite(ratio) or ratio <= 0):
+        raise ValueError(
+            f"Reference material {standard!r} has no usable {quantity} calibration ratio "
+            "(a finite positive reference value is required). Choose a material "
+            "with a documented ratio or a usable accepted-age derivation."
+        )
+    return ratio
 
 
 def _derive_initial_ratios(archive: pd.DataFrame, standard: str) -> None:
@@ -1114,6 +1181,7 @@ def build_standard_archive(
     documented.columns.name = None
     archive = pd.concat([material, documented], axis="columns")
     archive.index.name = "Standard"
+    archive.attrs["unavailable_ratios"] = dict(measurements.attrs.get("unavailable_ratios", {}))
 
     if include_derived:
         # Allocate all possible derived columns together. This avoids repeatedly
@@ -1244,6 +1312,7 @@ __all__ = [
     "VALID_STATUSES",
     "VALID_UNCERTAINTY_TYPES",
     "build_standard_archive",
+    "require_reference_ratio",
     "canonicalize_reference_material_samples",
     "check_reference_sources",
     "load_standard_measurements",

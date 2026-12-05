@@ -260,7 +260,8 @@ def test_iolite_imports_remain_distinct_from_curated_records():
     iolite = standard_measurements[
         standard_measurements["standard"].str.startswith("IOLITE_")
     ]
-    assert iolite["standard"].nunique() == 24
+    # The mislabeled H_HFO import was retired, not recategorized.
+    assert iolite["standard"].nunique() == 23
     assert set(iolite["status"]) == {"provisional"}
     assert {"91500", "IOLITE_Z_91500"}.issubset(
         set(standard_measurements["standard"])
@@ -318,3 +319,33 @@ def test_iolite_weight_percent_values_are_normalized_to_micrograms_per_gram():
     ).iloc[0]
     assert nist_611_si["unit"] == "ug/g"
     assert np.isclose(nist_611_si["value"], 325803.3886457068)
+
+
+def test_mr_hfo_uses_published_total_ratios_without_legacy_zircon_alias():
+    rows = load_standard_measurements()
+    hfo = rows.loc[rows["standard"].eq("MR-HFO")].set_index("quantity")
+    expected = {
+        "206Pb/238U_total": (0.12216, 0.0021),
+        "207Pb/235U_total": (15.424, 0.25),
+        "207Pb/206Pb_total": (0.9167, 0.0061),
+    }
+    assert set(hfo.index) == set(expected)
+    for ratio, (value, uncertainty) in expected.items():
+        assert hfo.loc[ratio, "value"] == value
+        assert hfo.loc[ratio, "uncertainty"] == uncertainty
+    assert set(hfo["role"]) == {"total_ratio"}
+    assert set(hfo["uncertainty_type"]) == {"2sd"}
+    assert set(hfo["source_locator"]) == {"Table 3, p. 153"}
+    assert standard_sources["courtney_davies2021_mr_hfo"]["doi"] == "10.1111/ggr.12365"
+
+    archive = build_standard_archive(rows)
+    assert "IOLITE_H_HFO" not in archive.index
+    for ratio, (value, _) in expected.items():
+        assert archive.loc["MR-HFO", ratio] == value
+    assert archive.loc["MR-HFO", [
+        "concordia_age", "206Pb/238U*", "207Pb/235U*", "207Pb/206Pb*"
+    ]].isna().all()
+    data = pd.DataFrame({"sample": ["HFO", "MR_HFO", "H_HFO", "IOLITE_H_HFO"]})
+    assert canonicalize_reference_material_samples(data, archive)["sample"].tolist() == [
+        "MR-HFO", "MR-HFO", "H_HFO", "IOLITE_H_HFO",
+    ]

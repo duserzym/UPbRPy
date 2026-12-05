@@ -26,7 +26,7 @@ constructs the wide calibration table. The reference-library format version
 is **2**, independently of this data-model document's version.
 
 
-The bundled snapshot is revision `e00070088b5e0f70edb28ad1c87147e9a1008966`.
+The bundled snapshot is revision `1fd9cd1cb3dd0475b6fd20e4ba3347ef148fbaa0`.
 `UPSTREAM.toml` records its repository, commit, commit date, MIT license,
 file list and SHA-256 hashes; `LICENSE` preserves the upstream license text.
 Refresh from committed Git objects with
@@ -181,7 +181,22 @@ origins, missing required groups or values, booleans as measurement values,
 unknown resolved sources, empty required text, nonnumeric/NaN values,
 unsupported roles/statuses/uncertainty types, unit/role mismatches, unpaired
 uncertainty/type, duplicate `(standard, quantity)` rows and multiple
-materials for one standard. It does not enforce positive values, finite
-infinity-free values, positive uncertainties, DOI validity, or a controlled
-quantity vocabulary. Nonnumeric uncertainty coerces to NaN and then fails
+materials for one standard. Radiogenic, initial, isotope and total ratios
+must be finite and positive. Other measurement roles do not gain positivity
+or infinity checks. The loader does not enforce positive uncertainties, DOI
+validity, or a controlled quantity vocabulary outside the optional
+`unavailable_ratios` declaration. Nonnumeric uncertainty coerces to NaN and then fails
 only if it leaves a nonempty uncertainty type orphaned.
+
+### MR-HFO synthetic haematite
+
+The bundled MR-HFO entry uses the three preferred total ratios and absolute 2s reproducibility from [Courtney-Davies et al. (2021), Table 3](https://doi.org/10.1111/ggr.12365). These ratios include non-radiogenic Pb. They are not a concordia age or a calibration for the radiogenic-only fractionation path. The former `IOLITE_H_HFO` import contained 91500 zircon values and is not aliased to MR-HFO.
+
+Primary calibration requires a finite positive reference ratio. Missing or
+explicitly unavailable targets raise an error naming the material and ratio.
+A standard-level `unavailable_ratios` list prevents age-based derivation of
+known missing targets; it survives overlay merging and standalone library
+export. The four removed iolite zero Th-Pb placeholders therefore remain
+unavailable, while ordinary accepted-age derivations still work. WC-1's 0.85
+is an initial Pb ratio; its usable radiogenic 207/206 comes from its 254.4 Ma
+age. A documented-only archive leaves that radiogenic ratio missing.

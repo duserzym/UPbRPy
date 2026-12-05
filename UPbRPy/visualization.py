@@ -3510,10 +3510,10 @@ def plot_tw_spot_mean_session_projection(
     if standard not in standard_archive.index:
         raise KeyError(f"Reference material {standard!r} is not in the archive.")
 
-    reference = standard_archive.loc[standard]
-    radiogenic_68 = float(reference["206Pb/238U*"])
-    radiogenic_76 = float(reference["207Pb/206Pb*"])
-    initial_76 = float(reference["207Pb/206Pb_i"])
+    from .standards import require_reference_ratio
+    radiogenic_68 = require_reference_ratio(standard_archive, standard, "206Pb/238U*")
+    radiogenic_76 = require_reference_ratio(standard_archive, standard, "207Pb/206Pb*")
+    initial_76 = require_reference_ratio(standard_archive, standard, "207Pb/206Pb_i")
     radiogenic_86 = 1.0 / radiogenic_68
 
     pbpb_correction = evaluate_correction_result(
@@ -3762,10 +3762,10 @@ def plot_tw_standard_calibration(
     """
     from .ratios import project_tw_238u_206pb
 
-    reference = standard_archive.loc[standard]
-    radiogenic_68 = float(reference["206Pb/238U*"])
-    radiogenic_76 = float(reference["207Pb/206Pb*"])
-    initial_76 = float(reference["207Pb/206Pb_i"])
+    from .standards import require_reference_ratio
+    radiogenic_68 = require_reference_ratio(standard_archive, standard, "206Pb/238U*")
+    radiogenic_76 = require_reference_ratio(standard_archive, standard, "207Pb/206Pb*")
+    initial_76 = require_reference_ratio(standard_archive, standard, "207Pb/206Pb_i")
     radiogenic_86 = 1.0 / radiogenic_68
 
     required = {

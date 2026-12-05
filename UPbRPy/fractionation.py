@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
+
+from .notices import ReductionNotice, _add_notice
+from .standards import _require_positive_target, require_reference_ratio
 
 from .calibration import (
     evaluate_correction_result,
@@ -238,6 +243,7 @@ def add_downhole_outlier_markers(plot, metadata, y_bounds):
     plot.add_tools(hover)
     return [actual, *boundary_renderers]
 
+
 def calc_DH_nominal_fractionation(
     known_ratio,
     primary_standard_ratios,
@@ -259,6 +265,7 @@ def calc_DH_nominal_fractionation(
     standard ratios and fits the multiplicative correction in log space.
     """
     primary_standard = primary_standard_ratios['sample'].unique()[0]
+    known_ratio = _require_positive_target(known_ratio, primary_standard, ratio_name)
     # initialize a time variable and a ratio fractionation variable to store the interpolated time and fractionation for all primary standard spots
     all_times = [] # relative time within each spot, starts with zero
     all_ratios = [] # the fractionation of the measured ratio from the known standard ratio
@@ -394,6 +401,41 @@ def calc_DH_nominal_fractionation(
         return plot, downhole_fractionation, downhole_metadata
     return plot, downhole_fractionation
 
+def radiogenic_reference_targets(
+    standard_archive, standard, ratio_names, *, stage='fractionation', notices=None,
+) -> dict[str, float]:
+    """Return finite positive radiogenic targets for the requested systems.
+
+    Omit unavailable systems and append a ReductionNotice to ``notices``, or
+    emit UserWarning when no list is supplied. Raise ValueError if every
+    requested system is unavailable. Unknown material names remain KeyError.
+    """
+    targets = {}
+    missing = []
+    for ratio in ratio_names:
+        try:
+            targets[ratio] = require_reference_ratio(standard_archive, standard, ratio + '*')
+        except ValueError:
+            missing.append(ratio)
+    if not targets:
+        quantities = ', '.join(ratio + '*' for ratio in missing)
+        raise ValueError(
+            f"Reference material {standard!r} has no usable calibration ratio "
+            f"for any requested system ({quantities}). Choose a material with "
+            "a documented ratio or a usable accepted-age derivation."
+        )
+    for ratio in missing:
+        message = f"Reference material {standard!r} has no usable {ratio}* target: {ratio} not calibrated."
+        if notices is None:
+            warnings.warn(message, UserWarning, stacklevel=3)
+        else:
+            _add_notice(notices, ReductionNotice(
+                stage, 'ratio_not_calibrated', message, standard=standard,
+                fixes=('choose_standard',),
+            ))
+    return targets
+
+
 def calc_DH_fractionations_rad(primary_standard_ratios, 
                                 standard_archive, 
                                 ratio_names = ['206Pb/238U', '207Pb/206Pb', '208Pb/232Th'], 
@@ -403,7 +445,8 @@ def calc_DH_fractionations_rad(primary_standard_ratios,
                                 model_kwargs=None,
                                 outlier_sigma=5.0,
                                 ratio_aggregation="arithmetic",
-                                build_plot=True):
+                                build_plot=True,
+                                notices=None):
     '''
     function for stacking the downhole primary standard isotope ratios through the session,
         interpolating the ratio as a function of relative time within each spot analysis
@@ -437,6 +480,10 @@ def calc_DH_fractionations_rad(primary_standard_ratios,
         Robust cross-spot sigma cutoff applied independently at each aligned
         signal-relative time. The conservative default is 5. Set ``None`` to
         retain every finite primary-standard contributor.
+    notices : list, optional
+        Append a ReductionNotice for each unavailable reference ratio. Without
+        a list, emit UserWarning. Unavailable systems are omitted; no usable
+        requested target raises ValueError.
     '''
 
     if fit is not None:
@@ -446,8 +493,9 @@ def calc_DH_fractionations_rad(primary_standard_ratios,
     # store the plots and interpolations in a dictionary
     DH_correction_results = dict()
 
-    for ratio_name in ratio_names:
-        known_PR_ratio = standard_archive.loc[primary_standard, ratio_name+'*'] # for highly radiogenic primary standards
+    for ratio_name, known_PR_ratio in radiogenic_reference_targets(
+        standard_archive, primary_standard, ratio_names, stage='downhole', notices=notices,
+    ).items():
         plot, downhole_fractionation, downhole_metadata = calc_DH_nominal_fractionation(
             known_PR_ratio,
             primary_standard_ratios,
@@ -524,7 +572,7 @@ def calc_DH_fractionations_TW(primary_68_standard_ratios,
     DH_correction_results = dict()
 
     # let's first get the fractionation factor for the 7/6 ratio
-    known_PR_76_ratio = standard_archive.loc[primary_76_standard, '207Pb/206Pb*'] # for the radiogenic 76 ratio (usually use NIST glass standard)
+    known_PR_76_ratio = require_reference_ratio(standard_archive, primary_76_standard, '207Pb/206Pb*') # for the radiogenic 76 ratio (usually use NIST glass standard)
     plot_76, downhole_fractionation_76, downhole_metadata_76 = calc_DH_nominal_fractionation(
         known_PR_76_ratio,
         primary_76_standard_ratios,
@@ -554,9 +602,9 @@ def calc_DH_fractionations_TW(primary_68_standard_ratios,
     primary_68_standard_ratios = apply_DH_correction(primary_68_standard_ratios, DH_correction_results)
 
     # horizontally project the corrected 7/6 ratio to get the TW intercept point
-    PR_68_rad = standard_archive.loc[primary_68_standard, '206Pb/238U*'] # for the radiogenic 68 ratio
-    PR_76_i = standard_archive.loc[primary_68_standard, '207Pb/206Pb_i'] # for the initial 76 ratio
-    PR_76_rad = standard_archive.loc[primary_68_standard, '207Pb/206Pb*'] # for the radiogenic 76 ratio
+    PR_68_rad = require_reference_ratio(standard_archive, primary_68_standard, '206Pb/238U*') # for the radiogenic 68 ratio
+    PR_76_i = require_reference_ratio(standard_archive, primary_68_standard, '207Pb/206Pb_i') # for the initial 76 ratio
+    PR_76_rad = require_reference_ratio(standard_archive, primary_68_standard, '207Pb/206Pb*') # for the radiogenic 76 ratio
 
     # calculate the TW projections
     primary_68_standard_ratios['206Pb/238U_TW_projected'] = project_tw_206pb_238u(
@@ -592,7 +640,7 @@ def calc_DH_fractionations_TW(primary_68_standard_ratios,
     }})
 
     # add the 8/2 ratio correction
-    known_PR_82_ratio = standard_archive.loc[primary_82_standard, '208Pb/232Th*'] # for the radiogenic 82 ratio
+    known_PR_82_ratio = require_reference_ratio(standard_archive, primary_82_standard, '208Pb/232Th*') # for the radiogenic 82 ratio
     plot_82, downhole_fractionation_82, downhole_metadata_82 = calc_DH_nominal_fractionation(
         known_PR_82_ratio,
         primary_82_standard_ratios,
@@ -833,6 +881,7 @@ def calc_session_nominal_fractionation(
         we use this function for radiogenic ratios
     '''
     primary_standard = primary_standard_ratios['sample'].unique()[0]
+    known_ratio = _require_positive_target(known_ratio, primary_standard, ratio_name)
     aggregation = normalize_ratio_aggregation_method(ratio_aggregation)
     spot_mean_times = [] # spot mean time
     spot_mean_fractionation = [] # spot mean fractionation
@@ -934,7 +983,8 @@ def calc_session_fractionation_rad(primary_standard_DH_corrected_ratios,
                                     model='polynomial',
                                     model_kwargs=None,
                                     ratio_aggregation="arithmetic",
-                                    build_plot=True):
+                                    build_plot=True,
+                                    *, notices=None):
     '''
     function for plotting and calculating the session-wide fractionation correction, 
         after applying a given downhole correction based on the primary standards
@@ -957,6 +1007,10 @@ def calc_session_fractionation_rad(primary_standard_DH_corrected_ratios,
         ``'linear'``, ``'polynomial'``, ``'orthogonal_polynomial'``,
         ``'exponential'``, and ``'spline'``. Custom callables follow
         :func:`fit_calibration_model`.
+    notices : list, optional
+        Append a ReductionNotice for each unavailable reference ratio. Without
+        a list, emit UserWarning. Unavailable systems are omitted; no usable
+        requested target raises ValueError.
 
     Returns
     -------
@@ -968,8 +1022,9 @@ def calc_session_fractionation_rad(primary_standard_DH_corrected_ratios,
     primary_standard = primary_standard_DH_corrected_ratios['sample'].unique()[0]
     session_correction_results = dict()
 
-    for ratio_name in ratio_names:
-        known_PR_ratio = standard_archive.loc[primary_standard, ratio_name+'*'] # at this stage we only compare radiogenic vs. radiogenic
+    for ratio_name, known_PR_ratio in radiogenic_reference_targets(
+        standard_archive, primary_standard, ratio_names, stage='session', notices=notices,
+    ).items():
         plot, p, p_std, fit_metadata = calc_session_nominal_fractionation(
             known_PR_ratio,
             primary_standard_DH_corrected_ratios,
@@ -1053,7 +1108,7 @@ def calc_session_fractionation_TW(
     session_correction_results = dict()
 
     # let's first get the fractionation factor for the 7/6 ratio
-    known_PR_76_ratio = standard_archive.loc[primary_76_standard, '207Pb/206Pb*'] # for the radiogenic 76 ratio (usually use NIST glass standard)
+    known_PR_76_ratio = require_reference_ratio(standard_archive, primary_76_standard, '207Pb/206Pb*') # for the radiogenic 76 ratio (usually use NIST glass standard)
     plot_76, p_76, p_std_76, fit_metadata_76 = calc_session_nominal_fractionation(
         known_PR_76_ratio,
         primary_76_DH_ratios,
@@ -1091,9 +1146,9 @@ def calc_session_fractionation_TW(
     )
     
     # horizontally project the corrected 7/6 ratio to get the TW intercept point
-    PR_68_rad = standard_archive.loc[primary_68_standard, '206Pb/238U*'] # for the radiogenic 68 ratio
-    PR_76_i = standard_archive.loc[primary_68_standard, '207Pb/206Pb_i'] # for the initial 76 ratio
-    PR_76_rad = standard_archive.loc[primary_68_standard, '207Pb/206Pb*'] # for the radiogenic 76 ratio
+    PR_68_rad = require_reference_ratio(standard_archive, primary_68_standard, '206Pb/238U*') # for the radiogenic 68 ratio
+    PR_76_i = require_reference_ratio(standard_archive, primary_68_standard, '207Pb/206Pb_i') # for the initial 76 ratio
+    PR_76_rad = require_reference_ratio(standard_archive, primary_68_standard, '207Pb/206Pb*') # for the radiogenic 76 ratio
 
     aggregation = normalize_ratio_aggregation_method(ratio_aggregation)
     spot_mean_times = [] # spot mean time
@@ -1201,7 +1256,7 @@ def calc_session_fractionation_TW(
     }})
 
     # add the 8/2 ratio correction
-    known_PR_82_ratio = standard_archive.loc[primary_82_standard, '208Pb/232Th*'] # for the radiogenic 82 ratio
+    known_PR_82_ratio = require_reference_ratio(standard_archive, primary_82_standard, '208Pb/232Th*') # for the radiogenic 82 ratio
     plot_82, p_82, p_std_82, fit_metadata_82 = calc_session_nominal_fractionation(
         known_PR_82_ratio,
         primary_82_DH_ratios,
@@ -1280,6 +1335,7 @@ __all__ = [
     'downhole_plot_y_bounds',
     'add_downhole_outlier_markers',
     'calc_DH_nominal_fractionation',
+    'radiogenic_reference_targets',
     'calc_DH_fractionations_rad',
     'calc_DH_fractionations_TW',
     'calc_DH_dynamic_fractionation',

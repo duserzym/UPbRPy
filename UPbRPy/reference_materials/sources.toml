@@ -28,6 +28,13 @@ kind = "journal_article"
 doi = "10.1111/j.1751-908X.2001.tb00601.x"
 url = "https://doi.org/10.1111/j.1751-908X.2001.tb00601.x"
 
+[sources."zimmer2014"]
+display = "Zimmer, M.M., Kinman, W.S., Kara, A.H. & Steiner, R.E. (2014). Evaluation of the Homogeneity of the Uranium Isotope Composition of NIST SRM 610/611 by MC-ICP-MS, MC-TIMS, and SIMS. Minerals 4(2), 541-552. doi:10.3390/min4020541"
+kind = "journal_article"
+doi = "10.3390/min4020541"
+url = "https://doi.org/10.3390/min4020541"
+notes = "Uranium isotope composition and homogeneity of NIST SRM 610/611; cited in the NIST610 and NIST612 legacy-ratio notes. No NIST612 isotope ratio is assigned from this study."
+
 [sources."meng2024"]
 display = "Meng, J., Wu, S., Wang, H., Yang, Y., Huang, C., Zhang, C., Yang, W., Tu, J., Yang, S., Ma, Q., Wang, Q., Xu, L. & Xie, L. (2024). The KNW rutile—a natural reference material for microbeam U–Pb age and trace element determination. Journal of Analytical Atomic Spectrometry 39(10), 2488-2501. doi:10.1039/D4JA00190G"
 kind = "journal_article"
@@ -191,7 +198,7 @@ notes = "No publication was identified in the source JSON; retain as provisional
 display = "Iolite HFO record attributed only as 'HFO Liam'"
 kind = "unpublished_compilation"
 no_doi_reason = "Unpublished software compilation attributed only as 'HFO Liam'; no publication identified."
-notes = "No publication was identified in the source JSON; retain as provisional."
+notes = "Retired import retained in Git history. The source JSON referenced Z_91500.json and duplicated the zircon values; do not use for MR-HFO."
 
 [sources."iolite_local_shells"]
 display = "Iolite C_MMC local-shell working value (unpublished)"
@@ -240,3 +247,28 @@ kind = "journal_article"
 doi = "10.3749/canmin.50.4.1055"
 url = "https://doi.org/10.3749/canmin.50.4.1055"
 notes = "Cites the El Muerto titanite U-Pb age of 969 +/- 9 Ma from Solari et al. (1998)."
+
+[sources."condon2015"]
+display = "Condon, D.J., Schoene, B., McLean, N.M., Bowring, S.A. & Parrish, R.R. (2015). Metrology and traceability of U–Pb isotope dilution geochronology (EARTHTIME Tracer Calibration Part I). Geochimica et Cosmochimica Acta 164, 464–480."
+kind = "journal_article"
+doi = "10.1016/j.gca.2015.05.026"
+url = "https://doi.org/10.1016/j.gca.2015.05.026"
+notes = "DOI checked against the first page of the paper. Tracer compositions: Table 3, p. 474."
+
+[sources."courtney_davies2021_mr_hfo"]
+display = "Courtney-Davies, L., et al. (2021). A Synthetic Haematite Reference Material for LA-ICP-MS U-Pb Geochronology and Application to Iron Oxide-Cu-Au Systems. Geostandards and Geoanalytical Research 45, 143–159."
+kind = "journal_article"
+doi = "10.1111/ggr.12365"
+url = "https://doi.org/10.1111/ggr.12365"
+notes = "Table 3 lists the preferred total ratios and absolute 2s reproducibility for the dark MR-HFO domains."
+
+[sources."roberts2017"]
+display = "Roberts et al. (2017). WC-1 calcite U-Pb reference material. Geochemistry, Geophysics, Geosystems 18, 2807-2814. doi:10.1002/2016GC006784"
+kind = "journal_article"
+doi = "10.1002/2016GC006784"
+
+[sources."boise_upbr26_archive"]
+display = "Boise State Isotope Geology Laboratory, UPbR26 Instructions, Analyte & Standards Archive (legacy compilation)"
+kind = "software_compilation"
+no_doi_reason = "Legacy software archive; underlying calculations and exact FC1 Schoene et al. publication require further review."
+notes = "NIST610 Pb/U and Pb/Th: K36-K38; NIST612: L36-L38. FC1 ratios are attributed in the sheet to Schoene et al. (2007), not Paces and Miller (1993); exact 2006/2007 publication unresolved."

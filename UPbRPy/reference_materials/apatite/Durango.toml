@@ -55,18 +55,14 @@ notes = "Imported from an iolite JSON reference-material record. Element concent
 "44Ca" = { value = 386421.76007989014, uncertainty = 1381.4167033739889, uncertainty_type = "reported_unspecified" }
 "140Ce" = { value = 4250.0659478595735, uncertainty = 406.2544861159842, uncertainty_type = "reported_unspecified" }
 "35Cl" = { value = 4286.470588235294, uncertainty = 256.78155055588076, uncertainty_type = "reported_unspecified" }
-"52Cr" = { value = 0.0, uncertainty = 1.774, uncertainty_type = "reported_unspecified" }
 "163Dy" = { value = 95.85249999999999, uncertainty = 38.90960210172144, uncertainty_type = "reported_unspecified" }
 "166Er" = { value = 50.3675, uncertainty = 21.197170127839506, uncertainty_type = "reported_unspecified" }
-"153Eu" = 0.0
 "19F" = { value = 29000.818421052634, uncertainty = 15990.097887751679, uncertainty_type = "reported_unspecified" }
 "57Fe" = { value = 281.77457407716724, uncertainty = 57.83365294468876, uncertainty_type = "reported_unspecified" }
 "69Ga" = { value = 6.25, uncertainty = 4.171930009000629, uncertainty_type = "reported_unspecified" }
 "157Gd" = { value = 368.72718946639566, uncertainty = 109.16977381388217, uncertainty_type = "reported_unspecified" }
 "177Hf" = { value = 0.2275, uncertainty = 0.028722813232690148, uncertainty_type = "reported_unspecified" }
 "165Ho" = { value = 20.47142857142857, uncertainty = 8.350070715411992, uncertainty_type = "reported_unspecified" }
-"39K" = 0.0
-"L" = 0.0
 "139La" = { value = 2926.408564751369, uncertainty = 244.34989140942773, uncertainty_type = "reported_unspecified" }
 "7Li" = { value = 54.1, uncertainty = 72.50492190189574, uncertainty_type = "reported_unspecified" }
 "175Lu" = { value = 4.993333333333333, uncertainty = 1.553211726284175, uncertainty_type = "reported_unspecified" }
@@ -75,7 +71,6 @@ notes = "Imported from an iolite JSON reference-material record. Element concent
 "23Na" = { value = 1966.994786769069, uncertainty = 320.3902768497468, uncertainty_type = "reported_unspecified" }
 "93Nb" = { value = 0.314, uncertainty = 0.43552267449582915, uncertainty_type = "reported_unspecified" }
 "146Nd" = { value = 1028.8271848930547, uncertainty = 296.9968260738051, uncertainty_type = "reported_unspecified" }
-"60Ni" = { value = 0.0, uncertainty = 3.496, uncertainty_type = "reported_unspecified" }
 "31P" = { value = 183029.2241990821, uncertainty = 3243.6905126052548, uncertainty_type = "reported_unspecified" }
 "208Pb" = { value = 0.4643478260869565, uncertainty = 0.15156235101455537, uncertainty_type = "reported_unspecified" }
 "141Pr" = { value = 790.3863961176467, uncertainty = 81.80944445890529, uncertainty_type = "reported_unspecified" }

@@ -1105,6 +1105,7 @@ class ReductionPipeline:
                 outlier_sigma=config.downhole.outlier_sigma,
                 ratio_aggregation=config.ratio_aggregation,
                 build_plot=self.build_diagnostic_plots,
+                notices=self.notices,
             )
         result = {
             "correction_results": correction,
@@ -1175,6 +1176,7 @@ class ReductionPipeline:
                 model_kwargs=options,
                 ratio_aggregation=config.ratio_aggregation,
                 build_plot=self.build_diagnostic_plots,
+                notices=self.notices,
             )
         result = {
             "correction_results": correction,

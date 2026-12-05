@@ -20,13 +20,13 @@ notes = "Elemental mass fraction assigned to the {quantity} measurement channel;
 role = "initial_ratio"
 unit = "ratio"
 status = "provisional"
-source = "boise_upbr26plus_2026"
-notes = "Instructions sheet, Analyte & Standards Archive, column T: 206Pb/204Pb = 18.076074416, 206Pb/207Pb = 1.1606485235997472, 206Pb/208Pb = 0.47745654851370506. Canonical 207Pb/204Pb = 18.076074416 / 1.1606485235997472 = 15.574115719319678; canonical 208Pb/204Pb = 18.076074416 / 0.47745654851370506 = 37.8590983248 (Python float repr). LTSE is the SLZC megacryst of Hu et al. (2023) (source hu2023), confirmed by Yiming Zhang on 2026-11-05. This record describes SLZC; it comes from the UPbR26plus archive and stays provisional until SLZC values published by Hu et al. (2023) replace it."
+source = "stacey1975"
+notes = "Provisional Stacey-Kramers two-stage model Pb at the published SLZC 206Pb/238U age of 560.83 Ma, not a measured initial composition. Computed with UPbRPy constants lambda238 = 1.55125e-10, lambda235 = 9.8485e-10, lambda232 = 4.9475e-11 per year and 238U/235U = 137.88; second-stage anchors 11.152, 12.998, 31.23 and parent/204Pb 9.74, 9.74/137.88, 36.84 at 3700 Ma. Replaces a copied Temora composition. Reciprocal and cross-ratios are derived."
 
 [standards."LTSE".measurements.values]
-"206Pb/204Pb_i" = 18.076074416
-"207Pb/204Pb_i" = 15.574115719319678
-"208Pb/204Pb_i" = 37.8590983248
+"206Pb/204Pb_i" = 17.817981877915678
+"207Pb/204Pb_i" = 15.576762037367164
+"208Pb/204Pb_i" = 37.59403107446067
 
 [[standards."LTSE".measurements]]
 role = "reference_age"

@@ -41,7 +41,6 @@ notes = "Imported from an iolite JSON reference-material record. Element concent
 "137Ba" = { value = 3.174410256410256, uncertainty = 0.16197087424152556, uncertainty_type = "reported_unspecified" }
 "9Be" = { value = 0.7429473684210527, uncertainty = 0.11509197948897246, uncertainty_type = "reported_unspecified" }
 "209Bi" = { value = 0.5712307692307692, uncertainty = 0.0331892398380204, uncertainty_type = "reported_unspecified" }
-"13C" = 0.0
 "44Ca" = { value = 84698.60691549121, uncertainty = 1141.252908747237, uncertainty_type = "reported_unspecified" }
 "111Cd" = { value = 0.5635384615384615, uncertainty = 0.061941659896787016, uncertainty_type = "reported_unspecified" }
 "140Ce" = { value = 0.7982063829787233, uncertainty = 0.04366414509717933, uncertainty_type = "reported_unspecified" }
