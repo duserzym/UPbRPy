@@ -147,6 +147,58 @@ def test_window_close_terminates_restore(app, fixture_project, monkeypatch):
             window.close()
 
 
+@pytest.mark.parametrize("cancel", [False, True], ids=["finish", "close_between_batches"])
+def test_restore_install_keeps_worker_until_last_ui_batch(app, monkeypatch, cancel):
+    from GUI import main_window
+    from GUI.restore_process import RestoreTask
+
+    monkeypatch.setattr(main_window.Updater, "start_scheduler", lambda self: None)
+    window = main_window.MainWindow(theme_mode="light")
+    window.has_unsaved_changes = lambda: False
+    task = window._restore_task = RestoreTask()
+    batches = []
+    heartbeat = []
+    completed = []
+
+    def install(result):
+        assert result == "restored"
+        window._installing_project = True
+        try:
+            batches.append("first")
+            assert window._active_worker is not None
+            assert not window.save_project_button.isEnabled()
+            # A queued UI event must run before the next installation batch.
+            QtCore.QTimer.singleShot(0, lambda: heartbeat.append("paint"))
+            if cancel:
+                QtCore.QTimer.singleShot(0, window, window.close)
+            yield
+            assert heartbeat == ["paint"]
+            assert window._active_worker is not None
+            assert not window.save_project_button.isEnabled()
+            batches.append("last")
+        finally:
+            window._installing_project = False
+
+    try:
+        window.run_background("Opening project", lambda: "restored", install)
+        window._active_worker.signals.finished.connect(
+            lambda: completed.append((tuple(batches), window._active_worker,
+                                      window._installing_project)))
+        deadline = time.perf_counter() + 5
+        while window._active_worker is not None and time.perf_counter() < deadline:
+            QtTest.QTest.qWait(5)
+        assert window._active_worker is None
+        assert batches == (["first"] if cancel else ["first", "last"])
+        assert task.cancelled == cancel
+        assert not window._installing_project
+        assert completed == [(tuple(batches), None, False)]
+    finally:
+        window._cancel_restore()
+        window.thread_pool.waitForDone(3000)
+        if shiboken6.isValid(window):
+            window.close()
+
+
 def test_system_motion_preference_cached_and_overridden(monkeypatch):
     from GUI import busy_indicator
 

@@ -7907,6 +7907,11 @@ class SessionFractionationWidget(RoundedGraphicsLayoutWidget):
             self._draw()
 
     def show_data(self, data: dict | None, theme: ThemeSpec) -> None:
+        if data is not None and self._data is None:
+            # Placeholder ticks use the default font and leave AxisItem's
+            # text-width hysteresis behind. Start real data with fresh axes,
+            # just as on the first draw, regardless of placeholder paints.
+            self.clear()
         self._theme = theme
         self._data = data
         self.setBackground(theme.plot_background)

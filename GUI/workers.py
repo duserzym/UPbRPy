@@ -15,6 +15,7 @@ class WorkerSignals(QtCore.QObject):
     succeeded = QtCore.Signal(object)
     failed = QtCore.Signal(str, str)
     finished = QtCore.Signal()
+    _calculated = QtCore.Signal()
 
 
 class FunctionWorker(QtCore.QRunnable):
@@ -26,6 +27,7 @@ class FunctionWorker(QtCore.QRunnable):
         self.function = function
         self.error: Exception | None = None
         self.signals = WorkerSignals()
+        self._defer_finished = False
         self.setAutoDelete(True)
 
     @QtCore.Slot()
@@ -39,7 +41,9 @@ class FunctionWorker(QtCore.QRunnable):
         else:
             self.signals.succeeded.emit(result)
         finally:
-            self.signals.finished.emit()
+            self.signals._calculated.emit()
+            if not self._defer_finished:
+                self.signals.finished.emit()
 
 
 __all__ = ["FunctionWorker", "WorkerSignals"]

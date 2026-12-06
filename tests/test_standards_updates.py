@@ -13,7 +13,10 @@ from GUI.standards_updates import check_standards
 def git(path, *args):
     return subprocess.check_output(
         ["git", "-C", str(path), "-c", "user.name=Test",
-         "-c", "user.email=test@example.invalid", *args],
+         "-c", "user.email=test@example.invalid",
+         # A commit may start a detached repack which deletes loose objects
+         # while the next local clone copies them. Keep fixture writes serial.
+         "-c", "maintenance.auto=false", *args],
         text=True,
     ).strip()
 

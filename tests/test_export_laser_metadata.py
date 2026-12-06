@@ -21,7 +21,12 @@ def laser_columns(table):
 
 
 @pytest.mark.parametrize("laser", [False, True], ids=["no_laser", "laser_excluded"])
-def test_pre_change_export_goldens(tmp_path, laser):
+def test_pre_change_export_goldens(tmp_path, laser, monkeypatch):
+    # This comparison guards the export layout and data, across releases.
+    # Freeze the original synthetic software identity, not the standards or
+    # any calculated quantities. Live software provenance has separate tests.
+    monkeypatch.setattr("UPbRPy.pipeline.package_version", lambda: "0.1.12")
+    monkeypatch.setattr("UPbRPy.export_table._git_commit", lambda: "38fc4cc37c79")
     settings = ExportSettings(excluded_columns=tuple(c.key for c in LASER_METADATA_COLUMNS)) if laser else None
     actual = bundle_snapshot(golden_pipeline(laser), tmp_path, settings)
     expected = (GOLDENS / ("laser_excluded.json" if laser else "no_laser.json")).read_text()

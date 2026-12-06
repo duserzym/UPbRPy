@@ -5718,22 +5718,30 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
     @sync_change_controls
     def install_restored_project(self, result: object) -> None:
         """Install a recalculated project and restore its compact UI context."""
+        for _ in self._install_restored_project_steps(result):
+            pass
+
+    def _install_restored_project_steps(self, result: object):
+        """Yield between UI batches; keep background actions locked until done."""
         self._installing_project = True
         try:
-            self._install_restored_project(result)
+            yield from self._install_restored_project(result)
         finally:
             self._installing_project = False
         # Selectors, stage changes and session installation all request a
         # redraw. Paint once after the complete saved workspace is applied.
         self._rebuild_workflow_actions()
+        yield
         self.refresh_view()
+        yield
         restored = result
         self.results_table.restore_review_state(restored.workspace, restored.session.spot_names)
         self._sync_spot_tree_checks()
         self._saved_project_fingerprint = self.scientific_project_fingerprint()
         self.update_project_window_title()
+        self.change_guard.sync()
 
-    def _install_restored_project(self, result: object) -> None:
+    def _install_restored_project(self, result: object):
         restored = result
         if not isinstance(restored, RestoredProject):
             raise TypeError("Project loader returned an unexpected result.")
@@ -5757,6 +5765,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         else:
             self.settings.setValue("reference_library_path", self.reference_library_path)
         self._populate_workflow_ui()
+        yield
 
         workspace = restored.workspace
         self.export_settings = ExportSettings.from_dict(workspace.get("export_settings", {}))
@@ -5823,6 +5832,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             restored.session.directory,
             project_path=restored.project_path,
         )
+        yield
         from GUI.services import check_stored_laser_file
 
         check_stored_laser_file(self.session)
@@ -5832,7 +5842,9 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         with QtCore.QSignalBlocker(self.laser_marks_action):
             self.laser_marks_action.setChecked(bool(workspace.get("laser_marks", True)))
         self.spot_colours.restore(workspace.get("sample_colours", {}), workspace.get("spot_colours", {}))
-        self._refresh_spot_colours()
+        # The final refresh installs this session's data with these colours.
+        # Redrawing every retained diagnostic here paints the previous session
+        # (or empty placeholders) and stalls the UI before the real install.
         self.session.include_export_concentrations = bool(
             workspace.get("include_export_concentrations", True)
         )
@@ -5866,6 +5878,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.downhole_frac_plot.set_sigma_level(self.sigma_level)
         self.session_frac_plot.set_sigma_level(self.sigma_level)
         self._populate_selectors()
+        yield
 
         ratio_name = str(workspace.get("ratio_name", "") or "")
         ratio_index = self.ratio_combo.findData(ratio_name)
@@ -5916,6 +5929,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             f"Project opened: "
             f"{restored.project_path.name}"
         )
+        yield
 
     def _project_name(self) -> str:
         if self.project_path is not None:
@@ -9389,6 +9403,10 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                          plot_ratio=self.current_ratio_name())
         self._stage_task = self._stage_lifetime[0] = task
         worker = FunctionWorker(calculation if task is None else lambda: task.run(calculation))
+        # Openers listen to finished to apply acquisition context. Preserve
+        # that contract through the last UI installation batch, not just the
+        # end of the calculation thread.
+        worker._defer_finished = True
         self._quiet_worker = quiet
         self._active_worker = worker
         self._busy_label = label
@@ -9427,9 +9445,47 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self._sync_selection_history_actions()
 
         succeeded = False
+        pending_install = None
+        worker_done = False
+
+        def installed() -> None:
+            nonlocal succeeded
+            self.change_guard.complete()
+            succeeded = True
+            self.issue_banner.hide()
+            self._issue_stage = None
+            self._reduction_failed = False
+
+        def advance_install() -> None:
+            nonlocal pending_install
+            try:
+                if not shiboken6.isValid(self) or self._stage_closing or (
+                    self._restore_task is not None and self._restore_task.cancelled
+                ):
+                    pending_install.close()
+                    pending_install = None
+                else:
+                    next(pending_install)
+                    # Leave a frame for paints, input and progress timers.
+                    # Zero timers can drain several install batches before
+                    # an already-running animation timer gets serviced.
+                    QtCore.QTimer.singleShot(16, self, advance_install)
+                    return
+            except StopIteration:
+                pending_install = None
+                installed()
+            except Exception as exc:
+                pending_install.close()
+                pending_install = None
+                self.change_guard.fail()
+                self._handle_action_error(f"{label} display failed", exc)
+            if worker_done:
+                finish()
 
         def report_success(result: object) -> None:
-            nonlocal succeeded
+            nonlocal pending_install
+            from types import GeneratorType
+
             if not shiboken6.isValid(self):
                 return
             if self._stage_closing or (self._restore_task is not None and self._restore_task.cancelled):
@@ -9437,12 +9493,17 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             try:
                 if isinstance(result, StageReply):
                     result = result.merge(self.session, self.workflow_preset)
-                on_success(result)
-                self.change_guard.complete()
-                succeeded = True
-                self.issue_banner.hide()
-                self._issue_stage = None
-                self._reduction_failed = False
+                # Keep the synchronous install callback contract for callers
+                # that run without a worker. The real background path batches
+                # its Qt work while retaining worker ownership until complete.
+                installation = (self._install_restored_project_steps(result)
+                                if on_success == self.install_restored_project
+                                else on_success(result))
+                if isinstance(installation, GeneratorType):
+                    pending_install = installation
+                    advance_install()
+                else:
+                    installed()
             except Exception as exc:
                 self.change_guard.fail()
                 self._handle_action_error(f"{label} display failed", exc)
@@ -9458,53 +9519,60 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             self.append_log(details.rstrip())
 
         def finish() -> None:
+            nonlocal worker_done
+            worker_done = True
+            if pending_install is not None:
+                return
             self._active_worker = None
             self._stage_task = None
             self._stage_lifetime[0] = None
             self._restore_task = None
             self._quiet_worker = False
             self._busy_label = ""
-            if not shiboken6.isValid(self) or self._stage_closing:
-                return
-            self.busy_progress.stop()
-            self._calibration_state_timer.stop()
-            self.step_actions_block.setEnabled(True)
-            self.workflow_step_list.setEnabled(True)
-            self.fit_card.setEnabled(True)
-            self.standards_card.setEnabled(True)
-            self.detector_calibration_panel.setEnabled(bool(
-                self.session.qtegra and self.session.qtegra.has("analog_counter")
-            ))
-            self.decision_card.setEnabled(True)
-            self.primary_channel_combo.setEnabled(True)
-            self.workflow_combo.setEnabled(True)
-            self.selection_method_combo.setEnabled(True)
-            self.repick_all_spots_button.setEnabled(self.session.loaded)
-            self.save_project_button.setEnabled(self.session.loaded)
-            self.export_results_button.setEnabled(self.session.loaded)
-            if self._has_laser_times():
-                self._sync_laser_controls()
-            had_queued_edits = bool(self.pending_region_updates)
-            self.flush_selection_edits()
-            if succeeded and (quiet or label == "Updating reduction stages"):
-                self._defer_result_details = True
-                try:
-                    self.refresh_view()
-                finally:
-                    self._defer_result_details = False
-            self._refresh_workflow_status()
-            if self._selection_recompute_stages and (succeeded or had_queued_edits) and not self._selection_recompute_timer.isActive():
-                self._selection_recompute_timer.start(self.selection_recompute_debounce_ms)
-            if self._selection_autosave_pending and not self._selection_autosave_timer.isActive():
-                self._autosave_selection_edits()
-            if not succeeded:
-                self.statusBar().showMessage(f"{label} failed")
-            elif self.statusBar().currentMessage() in ("", f"{label}…") or self.statusBar().currentMessage().startswith("Please wait for "):
-                self.statusBar().showMessage(f"{label} done")
+            try:
+                if not shiboken6.isValid(self) or self._stage_closing:
+                    return
+                self.busy_progress.stop()
+                self._calibration_state_timer.stop()
+                self.step_actions_block.setEnabled(True)
+                self.workflow_step_list.setEnabled(True)
+                self.fit_card.setEnabled(True)
+                self.standards_card.setEnabled(True)
+                self.detector_calibration_panel.setEnabled(bool(
+                    self.session.qtegra and self.session.qtegra.has("analog_counter")
+                ))
+                self.decision_card.setEnabled(True)
+                self.primary_channel_combo.setEnabled(True)
+                self.workflow_combo.setEnabled(True)
+                self.selection_method_combo.setEnabled(True)
+                self.repick_all_spots_button.setEnabled(self.session.loaded)
+                self.save_project_button.setEnabled(self.session.loaded)
+                self.export_results_button.setEnabled(self.session.loaded)
+                if self._has_laser_times():
+                    self._sync_laser_controls()
+                had_queued_edits = bool(self.pending_region_updates)
+                self.flush_selection_edits()
+                if succeeded and (quiet or label == "Updating reduction stages"):
+                    self._defer_result_details = True
+                    try:
+                        self.refresh_view()
+                    finally:
+                        self._defer_result_details = False
+                self._refresh_workflow_status()
+                if self._selection_recompute_stages and (succeeded or had_queued_edits) and not self._selection_recompute_timer.isActive():
+                    self._selection_recompute_timer.start(self.selection_recompute_debounce_ms)
+                if self._selection_autosave_pending and not self._selection_autosave_timer.isActive():
+                    self._autosave_selection_edits()
+                if not succeeded:
+                    self.statusBar().showMessage(f"{label} failed")
+                elif self.statusBar().currentMessage() in ("", f"{label}…") or self.statusBar().currentMessage().startswith("Please wait for "):
+                    self.statusBar().showMessage(f"{label} done")
+            finally:
+                worker.signals.finished.emit()
 
         worker.signals.succeeded.connect(report_success)
         worker.signals.failed.connect(report_failure)
-        worker.signals.finished.connect(finish)
+        worker.signals._calculated.connect(finish)
         self.thread_pool.start(worker)
 
     def _require_loaded(self) -> bool:
