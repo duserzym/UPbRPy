@@ -43,6 +43,17 @@ notes = "Inverse-variance weighted means derived here from all ten FC-1 fraction
 "207Pb/206Pb*" = { value = 0.07611928246989288, uncertainty = 9.657432370474284e-06, uncertainty_type = "2sd" }
 
 [[standards."FC1".measurements]]
+role = "radiogenic_ratio"
+unit = "ratio"
+status = "provisional"
+source = "swanson_hysell2021"
+locator = "Table 1, FC-1; Table DR1, W40; derived Th-Pb ratio, not measured"
+notes = "Derived by assuming Th-Pb concordance with the 1095.81 Ma 206Pb/238U date, not measured: 208Pb/232Th* = exp(lambda232 * t) - 1, with lambda232 = 4.9475e-11 /yr and t = 1095.81e6 yr. No ratio uncertainty is assigned, following the library's R33 and ElMuerto age-derived ratio convention; the stored age uncertainty is not propagated to those ratios. The only measured Th-Pb data (Paces and Miller 1993, paces1993, Table 2, five ID-TIMS fractions, 1095-1098 Ma, no uncertainties) agree within about 0.2 %."
+
+[standards."FC1".measurements.values]
+"208Pb/232Th*" = 0.05571176661958388
+
+[[standards."FC1".measurements]]
 role = "reference_age"
 unit = "Ma"
 status = "recommended"

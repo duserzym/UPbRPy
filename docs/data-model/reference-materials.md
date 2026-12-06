@@ -26,7 +26,7 @@ constructs the wide calibration table. The reference-library format version
 is **2**, independently of this data-model document's version.
 
 
-The bundled snapshot is revision `c7240f03c75c8a79f3aad4e7da6bd5129cf20c12`.
+The bundled snapshot is revision `73cd6aa193997ab2f76cdca2d589e1683dbb5ff4`.
 `UPSTREAM.toml` records its repository, commit, commit date, MIT license,
 file list and SHA-256 hashes; `LICENSE` preserves the upstream license text.
 Refresh from committed Git objects with

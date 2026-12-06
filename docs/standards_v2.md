@@ -2,7 +2,7 @@
 
 `UPbRPy/reference_materials/` bundles a pinned MIT-licensed snapshot of
 [upb-standards](https://github.com/duserzym/upb-standards), revision
-`c7240f03c75c8a79f3aad4e7da6bd5129cf20c12`. The wide CSV library and the
+`73cd6aa193997ab2f76cdca2d589e1683dbb5ff4`. The wide CSV library and the
 `standard_archive_legacy` / `standard_archive_csv` exports have been removed.
 
 ```python

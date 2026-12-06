@@ -140,7 +140,7 @@ def test_fc1_swanson_hysell_ratios_dates_and_basis(measurements, archive):
         '207Pb/235U*': (1.944687832672765, 0.0005257706056556679),
         '207Pb/206Pb*': (0.07611928246989288, 9.657432370474284e-06),
     }
-    assert set(ratios.index) == set(expected)
+    assert set(ratios.index) == set(expected) | {'208Pb/232Th*'}
     for quantity, (value, error) in expected.items():
         assert (ratios.loc[quantity, 'value'], ratios.loc[quantity, 'uncertainty']) == (value, error)
         assert ratios.loc[quantity, 'uncertainty_type'] == '2sd'
@@ -161,7 +161,13 @@ def test_fc1_swanson_hysell_ratios_dates_and_basis(measurements, archive):
     # As for PL/KNW, independent means keep their source basis, without forced closure.
     assert accepted_dates(archive, ['FC1']).loc['FC1', '207Pb/206Pb'] == pytest.approx(1097.3094, abs=.001)
     assert 'concordia_age' not in rows.index
-    assert np.isnan(archive.loc['FC1', '208Pb/232Th*'])
+    th_pb = rows.loc['208Pb/232Th*']
+    assert th_pb.value == pytest.approx(np.expm1(4.9475e-11 * 1095.81e6), rel=1e-14)
+    assert (th_pb.role, th_pb.unit, th_pb.status) == ('radiogenic_ratio', 'ratio', 'provisional')
+    assert np.isnan(th_pb.uncertainty) and th_pb.uncertainty_type == ''
+    assert 'Swanson-Hysell' in th_pb.source
+    assert 'not measured' in th_pb.notes and 'paces1993' in th_pb.notes
+    assert archive.loc['FC1', '208Pb/232Th*'] == th_pb.value
     assert rows.loc[['29Si', '91Zr'], 'value'].tolist() == [151443.22960004435, 487760.24454904505]
     assert rows.loc[['206Pb/204Pb_i', '207Pb/204Pb_i', '208Pb/204Pb_i'], 'value'].tolist() == [
         16.888369884, 15.46406677624024, 36.5397429652]
@@ -181,6 +187,24 @@ def test_fc1_primary_corrected_ratio_shift_is_applied_once(archive):
         session = calc_session_fractionation_rad(after_dh, library, **options)
         corrected.append(apply_session_correction(after_dh, session)['206Pb/238U_fractionation_corrected'])
     np.testing.assert_allclose(corrected[1] / corrected[0], 1.0003747773386795, rtol=1e-12)
+
+
+def test_fc1_primary_calibrates_th_pb_without_missing_ratio_notice(archive):
+    from UPbRPy.fractionation import apply_DH_correction, apply_session_correction
+
+    raw = traces('FC1').drop(columns=[c for c in traces('FC1') if c.endswith('_DH_corrected')])
+    notices = []
+    options = dict(build_plot=False, model='mean', notices=notices)
+    dh = calc_DH_fractionations_rad(raw, archive, **options)
+    assert set(dh) == {'206Pb/238U', '207Pb/206Pb', '208Pb/232Th'}
+    after_dh = apply_DH_correction(raw, dh)
+    session = calc_session_fractionation_rad(after_dh, archive, **options)
+    assert set(session) == set(dh)
+    corrected = apply_session_correction(after_dh, session)
+    target = require_reference_ratio(archive, 'FC1', '208Pb/232Th*')
+    assert target == pytest.approx(0.0557118, abs=5e-8, rel=0)
+    np.testing.assert_allclose(corrected['208Pb/232Th_fractionation_corrected'], target, rtol=1e-12)
+    assert not any(notice.code == 'ratio_not_calibrated' for notice in notices)
 
 
 @pytest.mark.parametrize('role', ['radiogenic_ratio', 'initial_ratio', 'isotope_ratio', 'total_ratio'])
