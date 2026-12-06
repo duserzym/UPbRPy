@@ -10,7 +10,7 @@ import shutil
 
 import pandas as pd
 import pytest
-from PySide6 import QtCore
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from test_standards_refresh import libraries, app, change, rehash, pump_standards, BASE
 from test_lab_overlay import library
@@ -307,6 +307,74 @@ def test_readable_numbers_keep_full_precision(uncertainty, value, expected):
     assert _text(record).startswith(expected)
     assert repr(value) in _text(record, exact=True)
     assert 'ratio' not in _text(record)
+
+
+@pytest.mark.parametrize('kind,label', [
+    ('2sd', '2σ'), ('2s', '2σ'), ('1sd', '1σ'),
+    ('1sd_abs', '1σ (absolute)'), ('expanded_95', '95% conf.'),
+    ('reported_unspecified', 'reported, type unspecified'),
+    ('', 'type unspecified'), (None, 'type unspecified'),
+    ('future_uncertainty', 'future_uncertainty'),
+])
+def test_uncertainty_labels_are_display_only(kind, label, app):
+    from GUI.standards_notice import _text, summary_html
+    before = {'value': 1.23456789, 'uncertainty': 0.00123456,
+              'uncertainty_type': kind, 'unit': 'ratio'}
+    after = dict(before, value=1.3)
+    difference = refresh.LibraryDiff(
+        (refresh.LibraryChange('Example', '206Pb/238U*', before, after, True),),
+        (), (), (),
+    )
+    original = json.dumps(difference.changes[0].__dict__, sort_keys=True)
+    assert f'({label})' in _text(before)
+    for mode, expected in [('summary', label), ('exact', kind or 'type unspecified')]:
+        document = QtGui.QTextDocument()
+        document.setHtml(summary_html(difference, mode=mode))
+        text = document.toPlainText()
+        assert f'({expected})' in text
+        if kind and kind != label:
+            assert (f'({kind})' in text) == (mode == 'exact')
+    assert repr(before['value']) in _text(before, exact=True)
+    assert repr(before['uncertainty']) in _text(before, exact=True)
+    assert json.dumps(difference.changes[0].__dict__, sort_keys=True) == original
+
+
+def test_notice_tabs_render_one_literal_ampersand(app):
+    from GUI.standards_notice import StandardsNotice
+
+    class LiteralLabelStyle(QtWidgets.QProxyStyle):
+        """Compare Qt mnemonic painting against explicitly literal text."""
+        literal = False
+
+        def drawItemText(self, painter, rect, flags, palette, enabled, text, role=QtGui.QPalette.ColorRole.NoRole):
+            if self.literal:
+                text = text.replace('&&', '&')
+                flags &= ~int(QtCore.Qt.TextFlag.TextShowMnemonic | QtCore.Qt.TextFlag.TextHideMnemonic)
+            super().drawItemText(painter, rect, flags, palette, enabled, text, role)
+
+    notice = StandardsNotice(fetch.StandardsCheck('pending', True))
+    bar = notice.tabs.tabBar()
+    style = LiteralLabelStyle(QtWidgets.QStyleFactory.create('Fusion'))
+    style.setParent(bar)
+    bar.setStyle(style)
+    try:
+        notice.show()
+        app.processEvents()
+        for index, visible in enumerate(('Summary & target changes', 'Notes & citations')):
+            assert bar.tabText(index) == visible.replace('&', '&&')
+            notice.tabs.setCurrentIndex(index)
+            style.literal = False
+            actual = bar.grab().toImage()
+            style.literal = True
+            literal = bar.grab().toImage()
+            assert not actual.isNull() and actual == literal
+            # A single unescaped ampersand is consumed as a mnemonic.
+            style.literal = False
+            bar.setTabText(index, visible)
+            assert bar.grab().toImage() != literal
+            bar.setTabText(index, visible.replace('&', '&&'))
+    finally:
+        notice.close()
 
 
 def test_summary_order_and_expandable_details(libraries, app):

@@ -17,6 +17,17 @@ from GUI.standards_updates import StandardsCheck
 
 _CONTROLLERS = weakref.WeakSet()
 
+# Presentation only: comparison records and exact values retain stored tokens.
+_UNCERTAINTY_LABELS = {
+    "": "type unspecified",
+    "1sd": "1σ",
+    "1sd_abs": "1σ (absolute)",
+    "2sd": "2σ",
+    "2s": "2σ",
+    "expanded_95": "95% conf.",
+    "reported_unspecified": "reported, type unspecified",
+}
+
 
 def _controllers():
     return tuple(c for c in _CONTROLLERS if isValid(c) and isValid(c.view))
@@ -57,8 +68,9 @@ def _text(value, *, exact=False):
         if uncertainty not in (None, ""):
             result += " ± " + (repr(uncertainty) if exact else f"{uncertainty:.2g}")
     if uncertainty not in (None, ""):
-        kind = value.get("uncertainty_type") or "type unspecified"
-        result += f" ({ {'1sd': '1s', '2sd': '2s'}.get(kind, kind) })"
+        kind = value.get("uncertainty_type") or ""
+        label = (kind or "type unspecified") if exact else _UNCERTAINTY_LABELS.get(kind, kind)
+        result += f" ({label})"
     if value.get("unit") and value["unit"] != "ratio":
         result += " " + value["unit"]
     return result
