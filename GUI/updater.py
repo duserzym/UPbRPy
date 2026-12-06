@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 
 from PySide6 import QtCore
+from shiboken6 import isValid
 
 from GUI.labupdate import qt as shared
 from GUI.standards_updates import StandardsCheck, check_refresh
@@ -55,6 +56,8 @@ class Updater(shared.Updater):
                          preview=preview or os.environ.get("UPBRPY_UPDATE_PREVIEW"),
                          settings=settings, root=root)
         self._standards_job = None
+        self._standards_workers = set()
+        self._standards_restore_pending = False
         self._noticed_revisions = set()
         self._standards_manual = False
         self.standards = StandardsCheck("Standards have not been checked.")
@@ -67,14 +70,42 @@ class Updater(shared.Updater):
         path = self.prefs.value("standards/pending_snapshot", "", type=str)
         revision = self.prefs.value("standards/pending_revision", "", type=str)
         if path and Path(path).is_dir() and not self._preview and not self._closing:
+            if self._standards_job is not None:
+                # Keep the persisted notice even if an early manual check is
+                # offline; validate it once that check has released the slot.
+                self._standards_restore_pending = True
+                return
             from GUI.services import current_standard_archive_path
             # Reuse the worker for local comparisons too; no UI-thread hashing.
             job = _RestoreWorker(current_standard_archive_path(), path, revision, self)
             self._standards_job = job
             job.result.connect(self._standards_result)
             job.finished.connect(self._standards_finished)
-            shared._RUNNING.add(job)
-            job.start()
+            self._start_standards_worker(job)
+
+    def _start_standards_worker(self, worker):
+        """Retain checks and adoptions independently of their Qt owners."""
+        # A tab/updater can be destroyed before queued finished delivery. Keep
+        # the QThread parentless and retained until a GUI-thread callback joins
+        # it; neither result delivery nor owner survival is needed for cleanup.
+        worker.setParent(None)
+        workers = self._standards_workers
+        workers.add(worker)
+        shared._RUNNING.add(worker)
+
+        def unregister():
+            workers.discard(worker)
+            shared._RUNNING.discard(worker)
+
+        def finished():
+            if isValid(worker):
+                worker.wait()  # finished precedes thread-local destructor cleanup
+                worker.deleteLater()
+            unregister()
+
+        worker.finished.connect(finished, QtCore.Qt.ConnectionType.QueuedConnection)
+        worker.destroyed.connect(unregister)
+        worker.start()
 
     def _start_scheduler(self):
         if not self._started and not self._preview and not self._closing:
@@ -140,8 +171,7 @@ class Updater(shared.Updater):
         self._standards_job = job
         job.result.connect(self._standards_result)
         job.finished.connect(self._standards_finished)
-        shared._RUNNING.add(job)
-        job.start()
+        self._start_standards_worker(job)
         self.standardsChanged.emit()
 
     @property
@@ -150,6 +180,8 @@ class Updater(shared.Updater):
 
     @QtCore.Slot(object)
     def _standards_result(self, result):
+        if self._closing:
+            return
         # Failed automatic checks leave the pending badge and notice intact.
         if not result.snapshot_path and not result.validation_error and self.standards.snapshot_path:
             from dataclasses import replace
@@ -168,18 +200,25 @@ class Updater(shared.Updater):
 
     @QtCore.Slot()
     def _standards_finished(self):
-        shared._RUNNING.discard(self._standards_job)
-        self._standards_job.deleteLater()
-        self._standards_job = None
-        self.standardsChanged.emit()
+        if self.sender() is self._standards_job:
+            self._standards_job = None
+            if not self._closing:
+                if self._standards_restore_pending:
+                    self._standards_restore_pending = False
+                    self._restore_standards_notice()
+                self.standardsChanged.emit()
 
     @QtCore.Slot()
     def shutdown(self):
         self._standards_timer.stop()
         super().shutdown()
-        if self._standards_job is not None:
-            self._standards_job.wait()
-            shared._RUNNING.discard(self._standards_job)
+        for worker in tuple(self._standards_workers):
+            if isValid(worker):
+                if worker.isRunning():
+                    worker.requestInterruption()
+                worker.wait()
+            shared._RUNNING.discard(worker)
+        QtCore.QCoreApplication.sendPostedEvents(self, QtCore.QEvent.Type.MetaCall)
 
     def _shutdown(self):
         """Compatibility with Studio's existing close hooks."""

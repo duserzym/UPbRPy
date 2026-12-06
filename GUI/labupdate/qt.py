@@ -8,7 +8,7 @@ import shutil
 import urllib.parse
 import weakref
 
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets, Shiboken
 
 from . import install, tls
 from .manifest import Release, NoUpdateForPlatform, compare_versions, fetch_manifest
@@ -20,8 +20,12 @@ _RUNNING = set()
 
 def _wait_for_threads():
     for thread in tuple(_RUNNING):
-        thread.requestInterruption()
-        thread.wait()
+        # A Python reference cannot prevent a QObject's parent deleting it.
+        if Shiboken.isValid(thread):
+            if thread.isRunning():
+                thread.requestInterruption()
+            thread.wait()
+        _RUNNING.discard(thread)
 
 
 atexit.register(_wait_for_threads)

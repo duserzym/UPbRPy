@@ -15,7 +15,11 @@ class CheckUpdatesButton(SharedCheckUpdatesButton):
     def __init__(self, updater, open_settings=None, parent=None):
         self._dialog = None
         super().__init__(updater, open_settings or self.open_dialog, parent)
-        updater.standardsChanged.connect(lambda: self._changed(updater.state))
+        updater.standardsChanged.connect(self._standards_changed)
+
+    @QtCore.Slot()
+    def _standards_changed(self):
+        self._changed(self.updater.state)
 
     def _changed(self, state):
         super()._changed(state)

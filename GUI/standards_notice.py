@@ -30,7 +30,7 @@ _UNCERTAINTY_LABELS = {
 
 
 def _controllers():
-    return tuple(c for c in _CONTROLLERS if isValid(c) and isValid(c.view))
+    return tuple(c for c in _CONTROLLERS if isValid(c) and isValid(c.view) and not c._closing)
 
 
 def _plain(value):
@@ -298,6 +298,10 @@ class _AdoptWorker(QtCore.QThread):
                         except (OSError, ValueError):
                             pass  # archived targets still permit numeric comparison
                     impacts[token] = affected_standards(session, specific, archive)
+                # LibraryStore calls this before atomic publication. A close
+                # during validation leaves the selection and library intact.
+                if self.isInterruptionRequested():
+                    raise InterruptedError("Standards adoption cancelled before publication.")
             path, archive = (store.rollback(version=version, custom_path=custom, before_publish=review) if rollback else
                 store.activate(snapshot, active, version=version, custom_path=custom,
                                allow_custom=True, before_publish=review))
@@ -313,14 +317,18 @@ class StandardsController(QtCore.QObject):
         self.updater, self.view = updater, window
         self.dialog = self.message = self.job = None
         self._review_prompt = None
+        self._closing = False
         self.store = LibraryStore()
         _CONTROLLERS.add(self)
         window.installEventFilter(self)
         updater.standardsNotice.connect(self._auto_notice)
         updater.standardsChanged.connect(self._badge)
+        QtWidgets.QApplication.instance().aboutToQuit.connect(self.shutdown)
         self._badge()
 
     def _badge(self):
+        if self._closing or self.updater._closing:
+            return
         self.view.check_updates_button._changed(self.updater.state)
         pending = self.updater.standards.warning and bool(self.updater.standards.snapshot_path or self.updater.standards.validation_error)
         if hasattr(self.view, "standards_update_chip"):
@@ -342,6 +350,8 @@ class StandardsController(QtCore.QObject):
         return super().eventFilter(watched, event)
 
     def _auto_notice(self):
+        if self._closing or self.updater._closing:
+            return
         if not (self.updater.standards.warning and (self.updater.standards.snapshot_path or self.updater.standards.validation_error)):
             return
         if not self.view.isVisible():
@@ -425,7 +435,7 @@ class StandardsController(QtCore.QObject):
         return self.message
 
     def adopt(self, *, rollback=False, custom_confirmed=False):
-        if self.job or any(c.job is not None for c in _controllers()):
+        if self._closing or self.updater._closing or self.job or any(c.job is not None for c in _controllers()):
             return
         from GUI.services import current_standard_archive_path, default_reference_material_library_path
         if any(c.view._active_worker is not None for c in _controllers()):
@@ -438,7 +448,6 @@ class StandardsController(QtCore.QObject):
             self._message("Switch to the public standards library?", f"Studio is currently using your custom library:\n{custom}\n\nSwitching activates the downloaded public library while keeping your custom file and lab overlay untouched. Roll back standards returns to your live custom library; you can also use the library chooser.",
                 dismiss="Keep custom library", action="Use public library", callback=lambda: (self.message.close(), self.adopt(custom_confirmed=True)))
             return
-        from GUI.labupdate.qt import _RUNNING
         contexts = []
         for controller in _controllers():
             session = controller.view.session
@@ -451,22 +460,37 @@ class StandardsController(QtCore.QObject):
             current_standard_archive_path(), self.updater.version, custom, rollback, self.updater, contexts)
         self.job.result.connect(self._adopted)
         self.job.finished.connect(self._finished)
-        _RUNNING.add(self.job)
         if self.dialog:
             self.dialog.update_button.setEnabled(False)
             self.dialog.intro.setText("Validating the library and your lab overlay…")
-        self.job.start()
+        self.updater._start_standards_worker(self.job)
 
     def _finished(self):
-        from GUI.labupdate.qt import _RUNNING
-        _RUNNING.discard(self.job)
-        self.job.deleteLater(); self.job = None
-        if self.dialog:
+        if self.sender() is self.job:
+            self.job = None
+        if not self._closing and not self.updater._closing and self.dialog and isValid(self.dialog):
             self.dialog.update_button.setEnabled(True)
             self.dialog.intro.setText(self.dialog.original_intro)
 
+    @QtCore.Slot()
+    def shutdown(self):
+        """Join adoption before closing a tab, without opening completion UI."""
+        self._closing = True
+        for dialog in (self.dialog, self.message, self._review_prompt):
+            if dialog is not None and isValid(dialog):
+                dialog.close()
+        if self.job is not None and isValid(self.job):
+            if self.job.isRunning():
+                self.job.requestInterruption()
+            self.job.wait()
+        QtCore.QCoreApplication.sendPostedEvents(self, QtCore.QEvent.Type.MetaCall)
+
     def _adopted(self, result):
+        if self.updater._closing:
+            return
         if isinstance(result, Exception):
+            if self._closing:
+                return
             newer = isinstance(result, NeedsNewerStudio)
             if newer:
                 self._message("Newer Studio version required", str(result) + "\n\nYour active library and existing results are unchanged.",
@@ -499,15 +523,18 @@ class StandardsController(QtCore.QObject):
                 identity = session.pipeline.reference_library_identity()
                 affected.append((controller, names, identity.get("sha256") or "unknown provenance", session))
         activate_validated_standard_archive(path, archive)
+        updaters = {self.updater}
         for controller in _controllers():
             controller.view.reference_library_path = str(path)
             controller.view._update_reference_library_labels()
-            updater = controller.updater
+            updaters.add(controller.updater)
+        for updater in updaters:
             updater.prefs.remove("standards/pending_snapshot")
             updater.prefs.remove("standards/pending_revision")
             updater.standards = StandardsCheck("Standards updated. Existing results retained.")
             updater.standardsChanged.emit()
-            controller.view.check_updates_button._changed(updater.state)
+        if self._closing:
+            return
         if self.dialog:
             self.dialog.close()
         lines = ["The active reference library is now updated. Existing results have not been changed."]

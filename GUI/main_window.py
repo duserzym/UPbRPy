@@ -1455,6 +1455,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             self._cancel_restore()
             return
         self._stage_closing = True
+        self.standards_controller.shutdown()
         self.busy_progress.stop()
         self._calibration_state_timer.stop()
         if self._stage_task is not None:
