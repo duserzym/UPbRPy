@@ -118,7 +118,7 @@ from GUI.busy_indicator import BusyIndicator
 from GUI.restore_process import results_cache_warmer, RestoreTask
 from GUI.stage_process import StageTask, StageReply, StageCall, enabled as stage_process_enabled, stage_pool
 from GUI.updater import Updater
-from GUI.update_widgets import CheckUpdatesButton, VersionChip
+from GUI.update_widgets import CheckUpdatesButton
 from GUI.workflows import WORKFLOW_PRESETS, format_import_defaults, get_workflow_preset, infer_workflow_preset
 from UPbRPy.io import SELECTION_METHODS, selection_method_label
 from UPbRPy.autosave import selection_autosave_path
@@ -1491,8 +1491,6 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.sidebar_panel = self._build_workflow_rail()
         self.sidebar_panel.installEventFilter(self)
         self.main_panel = self._build_main_column()
-        self.version_chip = VersionChip(self.updater)
-        self.version_chip.anchor_to(self.plots_stack)
         self.inspector_panel = self._build_inspector()
         self.compact_settings_panel = NeumorphicFrame(central)
         self.compact_settings_panel.setProperty("floatingPanel", True)
@@ -1539,7 +1537,9 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.capabilities_badge.setObjectName("QtegraCapabilitiesBadge")
         self.capabilities_badge.hide()
         self.statusBar().addPermanentWidget(self.capabilities_badge)
-        self.check_updates_button = CheckUpdatesButton(self.updater, self.version_chip.open_dialog)
+        self.check_updates_button = CheckUpdatesButton(self.updater)
+        # Existing Help, newer-file and standards actions use this entry point.
+        self.version_chip = self.check_updates_button
         self.standards_update_chip = QtWidgets.QPushButton("● Standards update")
         self.standards_update_chip.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
         self.standards_update_chip.hide()
@@ -8382,7 +8382,6 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
     def _sync_concordia_layout(self, *_args):
         concordia = (self.plots_stack.currentWidget() is self.results_table
                      and self.results_table.active_concordia() is not None)
-        self.version_chip.setVisible(not concordia)
         if concordia:
             self._fit_default_concordia_panels()
 

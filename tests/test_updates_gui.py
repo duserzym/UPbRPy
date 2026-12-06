@@ -10,7 +10,7 @@ from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 from GUI.main_window import MainWindow
 from GUI.studio_window import StudioWindow
 from GUI.theme import apply_theme, build_application
-from GUI.update_widgets import CheckUpdatesButton, UpdatesDialog, VersionChip, WhatsNewCard
+from GUI.update_widgets import CheckUpdatesButton, UpdatesDialog, WhatsNewCard
 from GUI.updater import Updater
 from GUI.labupdate import qt
 from GUI.labupdate.manifest import Release
@@ -40,7 +40,7 @@ def pump(app):
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-@pytest.mark.parametrize("size", [(1440, 900), (1280, 800)])
+@pytest.mark.parametrize("size", [(1512, 982), (1280, 800)])
 def test_shared_controls_fit_studio(app, prefs, theme, size, tmp_path):
     apply_theme(app, theme)
     updater = Updater(preview="ready", version="0.1.0", settings=prefs)
@@ -52,17 +52,22 @@ def test_shared_controls_fit_studio(app, prefs, theme, size, tmp_path):
     try:
         pump(app)
         chip, button, canvas = window.version_chip, window.check_updates_button, window.plots_stack
-        assert isinstance(chip, qt.VersionChip) and isinstance(button, qt.CheckUpdatesButton)
-        assert button.size() == QtCore.QSize(21, 21)
+        assert chip is button and isinstance(button, qt.CheckUpdatesButton)
+        assert button.objectName() == "CheckUpdatesButton"
+        assert button.accessibleName() == "Check for updates"
+        assert QtGui.QAccessible.queryAccessibleInterface(button).role() == QtGui.QAccessible.Role.Button
+        assert not shell.findChildren(qt.VersionChip)
         assert isinstance(button.whats_new_card, WhatsNewCard)
         assert chip.text() == "v0.1.0"
+        assert "v0.1.0" in button.toolTip() and "Open update actions" in button.toolTip()
         for page in range(canvas.count()):
             canvas.setCurrentIndex(page)
             pump(app)
-            assert canvas.rect().contains(chip.geometry())
-            assert canvas.width() - chip.geometry().right() - 1 == 10
-            assert canvas.height() - chip.geometry().bottom() - 1 == 10
-            assert canvas.childAt(chip.geometry().center()) is chip
+            assert button.isVisible()
+            assert window.statusBar().rect().contains(button.geometry())
+            assert QtWidgets.QLabel.text(window.project_summary_label) == "No experiment loaded"
+        window._sync_concordia_layout()
+        assert button.isVisible()
         popup = button.popover
         popup.show()
         pump(app)
@@ -71,7 +76,10 @@ def test_shared_controls_fit_studio(app, prefs, theme, size, tmp_path):
         assert popup.action.text() == "Restart to update"
         assert button.screen().availableGeometry().contains(popup.frameGeometry())
         popup.hide()
-        dialog = chip.open_dialog()
+        settings_button = next(widget for widget in popup.findChildren(QtWidgets.QPushButton)
+                               if widget.text() == "Update settings")
+        settings_button.click()
+        dialog = button._dialog
         pump(app)
         assert dialog.heading.text() == "UPbRPy Studio v0.1.0"
         assert dialog.status.text() == popup.status.text()
@@ -249,3 +257,63 @@ def test_standards_still_independent(app, prefs, monkeypatch):
     finally:
         updater.shutdown()
         dialog.close()
+
+
+@pytest.mark.parametrize("size", [(1512, 982), (1280, 800)])
+@pytest.mark.parametrize("status,standards", [("none", False), ("available", False),
+                                              ("none", True), ("available", True)])
+def test_merged_control_routes_updates_and_leaves_status_space(app, prefs, monkeypatch, size, status, standards):
+    from types import SimpleNamespace
+    from GUI.standards_updates import StandardsCheck
+
+    updater = Updater(preview=status, version="0.1.15", settings=prefs)
+    shell = StudioWindow(reduction_factory=lambda: MainWindow(updater=updater))
+    window = shell.active_reduction
+    monkeypatch.setattr(window.standards_controller, "_auto_notice", lambda: None)
+    shell.resize(*size)
+    shell.show()
+    checks, notices, dialogs = [], [], []
+    monkeypatch.setattr(updater, "check", lambda manual=False: checks.append(manual))
+    monkeypatch.setattr(window.standards_controller, "show_notice", lambda: notices.append(True))
+    monkeypatch.setattr(window.check_updates_button, "open_dialog", lambda: dialogs.append(True))
+    # The chip's connection was made before the controller method was replaced.
+    window.standards_update_chip.clicked.disconnect()
+    window.standards_update_chip.clicked.connect(window.standards_controller.show_notice)
+    try:
+        if standards:
+            updater.standards = StandardsCheck("Pending corrections", True, snapshot_path="synthetic",
+                difference=SimpleNamespace(calibration_standards=("FC1",), reasons=({"importance": "critical"},)))
+            updater.standardsChanged.emit()
+        pump(app)
+        button = window.check_updates_button
+        assert button.text() == "v0.1.15" and "v0.1.15" in button.toolTip()
+        assert bool(button.property("badge")) == (standards or status == "available")
+        assert QtWidgets.QLabel.text(window.project_summary_label) == "No experiment loaded"
+        bar = window.statusBar()
+        for widget in (window.project_summary_label, button, window.standards_update_chip):
+            if widget.isVisible():
+                assert bar.rect().contains(widget.geometry())
+        leftmost = min(widget.x() for widget in (window.project_summary_label, button,
+                       window.standards_update_chip) if widget.isVisible())
+        assert leftmost > bar.fontMetrics().horizontalAdvance(bar.currentMessage()) + 12
+        button.click()
+        if standards:
+            assert window.standards_update_chip.text() == "Standards corrections"
+            assert (dialogs, notices, checks) == (([True], [], []) if status == "available" else ([], [True], []))
+            assert not button.popover.isVisible()
+            window.standards_update_chip.click()
+            assert notices == ([True] if status == "available" else [True, True])
+            updater.standards = StandardsCheck("Standards match")
+            updater.standardsChanged.emit()
+            assert not window.standards_update_chip.isVisible()
+            assert bool(button.property("badge")) == (status == "available")
+        else:
+            assert button.popover.isVisible()
+            assert checks == ([True] if status == "none" else [])
+            button.click()
+            assert not button.popover.isVisible()
+    finally:
+        updater.shutdown()
+        window.has_unsaved_changes = lambda: False
+        shell.close()
+        pump(app)

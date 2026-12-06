@@ -5,23 +5,38 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from GUI.standards_updates import STANDARDS_PAGE
 from GUI.theme import active_theme
 from GUI.updater import DOWNLOAD_PAGE
-from GUI.labupdate.qt import (CheckUpdatesButton as SharedCheckUpdatesButton, VersionChip as SharedVersionChip,
+from GUI.labupdate.qt import (CheckUpdatesButton as SharedCheckUpdatesButton,
                               WhatsNewCard, NotesLabel, release_notes_url)
 from GUI.labupdate.state import button_view
 
 
 class CheckUpdatesButton(SharedCheckUpdatesButton):
-    """Share the app-update icon, retaining a badge for pending standards."""
+    """One status-bar control for the running version and both update types."""
     def __init__(self, updater, open_settings=None, parent=None):
-        super().__init__(updater, open_settings, parent)
+        self._dialog = None
+        super().__init__(updater, open_settings or self.open_dialog, parent)
         updater.standardsChanged.connect(lambda: self._changed(updater.state))
 
     def _changed(self, state):
         super()._changed(state)
+        self.setText(f"v{self.updater.version.removeprefix('v')}")
+        self.setFixedSize(self.fontMetrics().horizontalAdvance(self.text()) + 38,
+                          max(21, self.fontMetrics().height() + 4))
+        action = "Open update actions"
+        if state.status in {"idle", "none", "error", "unsupported"}:
+            action = "Check for updates and open update actions"
         if self.updater.standards.warning and (self.updater.standards.snapshot_path or self.updater.standards.validation_error):
             self.setProperty("badge", True)
-            self.setToolTip("Standards update available · Review reference changes")
-            self.update()
+            action = ("Open app and standards updates" if state.status in {"available", "ready", "downloading"}
+                      else "Review standards update")
+        view = button_view(state, self.updater.version, self.updater.auto_download)
+        self.setToolTip(f"{self.text()} · {action} · {view.text}")
+        self.update()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.Type.FontChange:
+            self._changed(self.updater.state)
 
     def _toggle(self):
         controller = getattr(self.window(), "standards_controller", None)
@@ -29,44 +44,47 @@ class CheckUpdatesButton(SharedCheckUpdatesButton):
         if controller is None and hasattr(root, "tabs"):
             controller = getattr(root.tabs.currentWidget(), "standards_controller", None)
         if self.updater.state.status in {"available", "ready", "downloading"} and self.updater.standards.warning:
-            chip = getattr(root, "version_chip", None)
-            if chip is None and hasattr(root, "tabs"):
-                chip = getattr(root.tabs.currentWidget(), "version_chip", None)
-            if chip:
-                chip.open_dialog()
-                return
+            self.open_dialog()
+            return
         if controller and self.updater.standards.warning and (self.updater.standards.snapshot_path or self.updater.standards.validation_error):
             controller.show_notice()
         else:
             super()._toggle()
 
     def paintEvent(self, event):
-        super().paintEvent(event)
+        # Keep the host's button surface and focus/hover styling. Only the
+        # contents differ from the shared icon-only updater control.
+        option = QtWidgets.QStyleOptionToolButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QtWidgets.QStylePainter(self)
+        painter.drawComplexControl(QtWidgets.QStyle.ComplexControl.CC_ToolButton, option)
+        painter.setPen(self.palette().color(QtGui.QPalette.ColorRole.ButtonText))
+        painter.drawText(QtCore.QRect(7, 0, self.width() - 32, self.height()),
+                         QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft,
+                         self.text())
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.save()
+        painter.translate(self.width() - 13, self.height() / 2)
+        painter.rotate(self._angle)
+        painter.setPen(QtGui.QPen(self.palette().color(QtGui.QPalette.ColorRole.ButtonText), 1.6,
+                                  QtCore.Qt.PenStyle.SolidLine, QtCore.Qt.PenCapStyle.RoundCap))
+        for rotation in (0, 180):
+            painter.save()
+            painter.rotate(rotation)
+            painter.drawArc(QtCore.QRectF(-6, -6, 12, 12), 20 * 16, 140 * 16)
+            painter.drawPolyline(QtGui.QPolygonF([QtCore.QPointF(-7, -5), QtCore.QPointF(-5.6, -2), QtCore.QPointF(-2.5, -3.5)]))
+            painter.restore()
+        painter.restore()
         if self.property("badge"):
             theme = active_theme()
             check = self.updater.standards
             critical = bool(check.difference and check.difference.calibration_standards
                             and any(e["importance"] == "critical" for e in check.difference.reasons))
-            painter = QtGui.QPainter(self)
-            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
             painter.setPen(QtGui.QPen(QtGui.QColor("white"), 1.5))
             painter.setBrush(QtGui.QColor("#d97706" if critical else theme.accent))
             painter.drawEllipse(QtCore.QPointF(self.width() - 5, 5), 4, 4)
-            painter.end()
-
-
-def _last_check(updater):
-    value = updater.prefs.value("updates/last_check", "", type=str)
-    date = QtCore.QDateTime.fromString(value, QtCore.Qt.DateFormat.ISODate)
-    return date.toLocalTime().toString("HH:mm") if date.isValid() else "Never"
-
-
-class VersionChip(SharedVersionChip):
-    """Shared version chip opening Studio's standards-aware settings dialog."""
-
-    def __init__(self, updater, parent=None):
-        super().__init__(updater, parent)
-        self._dialog = None
+        painter.end()
 
     def open_dialog(self, manual=False):
         """Open the shared updater's dialog; Help also requests a manual check."""
@@ -84,6 +102,12 @@ class VersionChip(SharedVersionChip):
 
     def _forget_dialog(self, *_args):
         self._dialog = None
+
+
+def _last_check(updater):
+    value = updater.prefs.value("updates/last_check", "", type=str)
+    date = QtCore.QDateTime.fromString(value, QtCore.Qt.DateFormat.ISODate)
+    return date.toLocalTime().toString("HH:mm") if date.isValid() else "Never"
 
 
 class UpdatesDialog(QtWidgets.QDialog):

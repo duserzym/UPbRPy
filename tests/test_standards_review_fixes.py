@@ -504,7 +504,7 @@ def test_both_update_types_open_updates_dialog(tmp_path, app, monkeypatch):
     updater.standards=fetch.StandardsCheck('pending',True,snapshot_path='download')
     updater._state=UpdateState(status='available')
     button=CheckUpdatesButton(updater); opened=[]
-    monkeypatch.setattr(button,'window',lambda:SimpleNamespace(version_chip=SimpleNamespace(open_dialog=lambda:opened.append('both'))))
+    monkeypatch.setattr(button,'open_dialog',lambda:opened.append('both'))
     button._toggle(); assert opened == ['both']
     button.close(); updater.shutdown()
 
