@@ -22,6 +22,11 @@ ICONSET_EXPORT_SPECS = [
 ]
 
 ICON_ASSET_DIR = Path(__file__).resolve().parent / "assets" / "icons"
+WORKFLOW_ICON_DIR = ICON_ASSET_DIR / "workflow"
+WORKFLOW_SVG_STAGES = frozenset({
+    "import", "selection", "baseline", "normalization", "concentration",
+    "ratios", "downhole", "session", "finalize", "depth_profile", "submit",
+})
 LAB_ICON_SVG_PATH = ICON_ASSET_DIR / "upbrpy_studio.svg"
 LAB_ICON_RENDERER: QtSvg.QSvgRenderer | None = None
 
@@ -297,6 +302,60 @@ def build_brand_pixmap(size: int = 56) -> QtGui.QPixmap:
 
 
 def build_workflow_stage_icon(
+    stage: str,
+    *,
+    state: str = "ready",
+    size: int = 28,
+    accent: str = "#2468d4",
+    muted: str = "#788da6",
+    success: str = "#159a76",
+) -> QtGui.QIcon:
+    """Render a plain workflow SVG tinted by stage state, at 1x and 2x.
+
+    ``complete`` uses success, ``locked`` uses muted, and other states use
+    accent. Missing or invalid assets retain the original painted fallback.
+    """
+    stage_name = "finalize" if stage == "export" else str(stage)
+    renderer = None
+    if stage_name in WORKFLOW_SVG_STAGES:
+        color = success if state == "complete" else muted if state == "locked" else accent
+        try:
+            svg = (WORKFLOW_ICON_DIR / f"{stage_name}.svg").read_bytes()
+        except OSError:
+            pass
+        else:
+            candidate = QtSvg.QSvgRenderer(svg.replace(b"currentColor", QtGui.QColor(color).name().encode("ascii")))
+            if candidate.isValid():
+                renderer = candidate
+    if renderer is None:
+        return _build_workflow_stage_fallback(
+            stage, state=state, size=size, accent=accent, muted=muted, success=success,
+        )
+
+    icon = QtGui.QIcon()
+    # Both rail sizes are rendered directly from vectors, never downsampled
+    # from the default 28 px artwork. Include a caller's custom size as well.
+    for canvas_size in sorted({20, 24, max(16, int(size))}):
+        for ratio in (1, 2):
+            image = QtGui.QImage(
+                canvas_size * ratio, canvas_size * ratio,
+                QtGui.QImage.Format.Format_ARGB32_Premultiplied,
+            )
+            image.setDevicePixelRatio(ratio)
+            image.fill(QtCore.Qt.GlobalColor.transparent)
+            painter = QtGui.QPainter(image)
+            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+            renderer.render(painter, QtCore.QRectF(0, 0, canvas_size, canvas_size))
+            painter.end()
+            pixmap = QtGui.QPixmap.fromImage(image)
+            # The workflow state supplies the colour, including locked rows;
+            # Qt's disabled/selected palette must not recolour the glyph.
+            for mode in QtGui.QIcon.Mode:
+                icon.addPixmap(pixmap, mode)
+    return icon
+
+
+def _build_workflow_stage_fallback(
     stage: str,
     *,
     state: str = "ready",

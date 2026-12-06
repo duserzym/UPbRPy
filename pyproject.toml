@@ -75,6 +75,7 @@ UPbRPy = [
 GUI = [
   "../release-notes/*.md",
   "assets/icons/*.svg",
+  "assets/icons/workflow/*.svg",
   "assets/icons/*.icns",
   "assets/icons/*.ico",
   "assets/icons/png/*.png",

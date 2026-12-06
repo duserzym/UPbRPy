@@ -6941,7 +6941,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             if database_availability()[0]:
                 item = QtWidgets.QListWidgetItem(
                     self._workflow_stage_icon(
-                        PipelineStage.FINALIZE.value, state="ready", accent=theme.accent,
+                        "submit", state="ready", accent=theme.accent,
                         muted=theme.muted, success=theme.success,
                     ),
                     f"{len(self.workflow_preset.steps) + 1}  Submit"  # page title: Submit to database
@@ -9146,6 +9146,12 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                 flags = QtCore.Qt.ItemFlag.ItemIsSelectable | QtCore.Qt.ItemFlag.ItemIsEnabled
                 item.setFlags(flags if submit_enabled else QtCore.Qt.ItemFlag.NoItemFlags)
                 item.setForeground(accent_color if submit_enabled else muted_color)
+                item.setIcon(self._workflow_stage_icon(
+                    "submit", state="ready" if submit_enabled else "locked",
+                    accent=theme.accent if theme else "#2468d4",
+                    muted=theme.muted if theme else "#788da6",
+                    success=theme.success if theme else "#159a76",
+                ))
                 continue
             stage = self.workflow_preset.stage_sequence[index]
             is_done = stage in completed

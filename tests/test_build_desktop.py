@@ -49,6 +49,22 @@ def test_spec_stamps_checkout_version_despite_stale_metadata(tmp_path, monkeypat
     ])
 
     def analysis(*args, **kwargs):
+        # PyInstaller recursively expands directory entries in datas. Check
+        # actual destination paths, so flattening/omitting workflow assets fails.
+        bundled = set()
+        for source, destination in kwargs["datas"]:
+            source = Path(source)
+            if source.is_dir():
+                bundled.update((Path(destination) / p.relative_to(source)).as_posix()
+                               for p in source.rglob("*") if p.is_file())
+            else:
+                bundled.add((Path(destination) / source.name).as_posix())
+        expected = {f"GUI/assets/icons/workflow/{stage}.svg" for stage in (
+            "import", "selection", "baseline", "normalization", "concentration",
+            "ratios", "downhole", "session", "finalize", "depth_profile", "submit",
+        )}
+        assert expected <= bundled
+        assert "PySide6.QtSvg" in kwargs["hiddenimports"]
         return captured
 
     with monkeypatch.context() as spec_patches:
@@ -77,6 +93,20 @@ def test_spec_stamps_checkout_version_despite_stale_metadata(tmp_path, monkeypat
     assert metadata.version("UPbRPy") == "0.0.1"
     monkeypatch.setattr(sys, "path", [str(bundle)])
     assert metadata.version("UPbRPy") == expected
+
+
+def test_python_package_includes_workflow_svgs():
+    import tomllib
+
+    metadata = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    patterns = metadata["tool"]["setuptools"]["package-data"]["GUI"]
+    included = {p.relative_to(ROOT / "GUI").as_posix()
+                for pattern in patterns for p in (ROOT / "GUI").glob(pattern)}
+    expected = {f"assets/icons/workflow/{stage}.svg" for stage in (
+        "import", "selection", "baseline", "normalization", "concentration",
+        "ratios", "downhole", "session", "finalize", "depth_profile", "submit",
+    )}
+    assert expected <= included
 
 
 def test_frozen_missing_stamp_does_not_fall_back(tmp_path, monkeypatch):
