@@ -12,6 +12,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 import subprocess
@@ -41,6 +42,11 @@ class StandardsCheck:
     changed: tuple[str, ...] = ()
     details: str = ""
     snapshot_path: str = ""
+    revision: str = ""
+    difference: object = None
+    compatibility: str = ""
+    validation_error: str = ""
+    revision_date: str = ""
 
 
 def _read_url(url: str, *, accept: str, limit: int):
@@ -81,7 +87,7 @@ def _snapshot_files(data: bytes, commit: str) -> dict[str, bytes]:
             relative = PurePosixPath(*path.parts[1:])
             name = relative.as_posix()
             expected = name in {"library.toml", "sources.toml"} or (
-                len(relative.parts) == 2 and relative.parts[0] in MINERALS
+                len(relative.parts) == 2 and not relative.parts[0].startswith(".")
                 and relative.suffix == ".toml"
             ) or (relative.suffix == ".md" and not any(p.startswith(".") for p in relative.parts))
             # A repository ZIP also contains CI/configuration/license files.
@@ -97,7 +103,7 @@ def _snapshot_files(data: bytes, commit: str) -> dict[str, bytes]:
     if (manifest.get("sources") != "sources.toml" or not isinstance(materials, list)
             or not all(isinstance(name, str) and name in selected
                        and len(PurePosixPath(name).parts) == 2
-                       and PurePosixPath(name).parts[0] in MINERALS
+                       and not PurePosixPath(name).parts[0].startswith(".")
                        and name.endswith(".toml") for name in materials)):
         raise ValueError("Standards manifest refers outside the data snapshot")
     return selected
@@ -144,33 +150,53 @@ def _install_snapshot(checkout: Path, commit: str, commit_date: str,
         (stage / "UPSTREAM.toml").write_text("\n".join(metadata) + "\n", encoding="utf-8")
         info = reference_library_info(stage, overlay=None)
         if target.exists() or target.is_symlink():
-            if (target.is_symlink() or not (target / "UPSTREAM.toml").is_file()
-                    or reference_library_info(target, overlay=None) != info):
-                raise ValueError(f"Existing standards snapshot differs; left untouched: {target}")
-        else:
+            try:
+                matches = (not target.is_symlink() and (target / "UPSTREAM.toml").is_file()
+                           and reference_library_info(target, overlay=None) == info
+                           and all((target / name).is_file() and (target / name).read_bytes() == data
+                                   for name, data in selected.items()))
+            except (OSError, ValueError, KeyError):
+                matches = False
+            if not matches:
+                # A damaged cache or an edited checkout is never overwritten.
+                target = target.parent / (commit + "-verified-" + uuid.uuid4().hex)
+        if not target.exists():
             stage.rename(target)
     return target
 
 
 def _existing_snapshot(checkout: Path, commit: str) -> Path | None:
     """Reuse a snapshot already fetched for this commit (no download per launch)."""
-    for candidate in (checkout, checkout.parent / (checkout.name + "-snapshots") / commit,
-                      _app_data_snapshots() / commit):
+    cache_roots = (checkout.parent / (checkout.name + "-snapshots"), _app_data_snapshots())
+    candidates = [checkout, *(root / commit for root in cache_roots)]
+    for root in cache_roots:
+        candidates.extend(sorted(root.glob(commit + "-verified-*")))
+    for candidate in candidates:
         metadata = candidate / "UPSTREAM.toml"
         try:
             if candidate.is_symlink() or not metadata.is_file():
                 continue
             with metadata.open("rb") as stream:
-                if tomllib.load(stream).get("commit") == commit:
-                    reference_library_info(candidate, overlay=None)
-                    return candidate
-        except (OSError, ValueError, tomllib.TOMLDecodeError):
+                metadata = tomllib.load(stream)
+                if metadata.get("commit") == commit:
+                    valid = bool(metadata.get("files"))
+                    for name in metadata.get("files", []):
+                        file = (candidate / name).resolve()
+                        if (not file.is_relative_to(candidate.resolve()) or not file.is_file()
+                                or hashlib.sha256(file.read_bytes()).hexdigest() != metadata.get("sha256", {}).get(name)):
+                            valid = False
+                            break
+                    if valid:
+                        reference_library_info(candidate, overlay=None)
+                        return candidate
+        except (OSError, ValueError, TypeError, KeyError, tomllib.TOMLDecodeError):
             continue
     return None
 
 
 def _check_snapshot(active_path, active_info: dict, checkout: Path) -> StandardsCheck:
     digest = active_info["sha256"]
+    commit = ""
     try:
         data, _ = _read_url(COMMITS_FEED, accept="application/atom+xml", limit=256 * 1024)
         entry = ET.fromstring(data).find("{http://www.w3.org/2005/Atom}entry")
@@ -195,7 +221,7 @@ def _check_snapshot(active_path, active_info: dict, checkout: Path) -> Standards
         return StandardsCheck(
             f"Fetched GitHub main {commit[:12]} on {fetched_at}. "
             + (f"Commit date: {commit_date}. " if commit_date else "") + status,
-            differs, digest, snapshot_path=str(snapshot),
+            differs, digest, snapshot_path=str(snapshot), revision=commit, revision_date=commit_date,
         )
     except Exception as exc:
         if is_certificate_error(exc):
@@ -207,7 +233,9 @@ def _check_snapshot(active_path, active_info: dict, checkout: Path) -> Standards
             message = "GitHub standards check unavailable. Check your internet connection and try again."
         else:
             message = f"GitHub standards snapshot could not be checked: {exc}"
-        return StandardsCheck(message, True, digest, details=str(exc))
+        transport = (is_certificate_error(exc) or isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, OSError)) and not isinstance(exc, zipfile.BadZipFile))
+        return StandardsCheck(message, True, digest, details=str(exc), revision=commit,
+                              validation_error=message if commit and not transport else "")
 
 
 def _git(path: Path, *args: str) -> str:
@@ -309,3 +337,43 @@ def check_standards(active_path: str | None, checkout: Path) -> StandardsCheck:
         messages.append(status)
     return StandardsCheck(" ".join(messages), bool(changed) or digest != shared_digest or snapshot_changed,
                           digest, tuple(sorted(changed)), details=details)
+
+
+def review_snapshot(active_path, snapshot, revision, version, *, revision_date=""):
+    """Prepare local/cached data with the same validation as an online check."""
+    from GUI.standards_refresh import compare_libraries, validate_library, NeedsNewerStudio, OverlayConflict
+    active_info = reference_library_info(active_path, overlay=None)
+    result = StandardsCheck("Standards match GitHub main.", digest=active_info["sha256"],
+                            snapshot_path=str(snapshot), revision=revision, revision_date=revision_date)
+    from dataclasses import replace
+    # Content, never a Git revision or Markdown summary, gates announcements.
+    if active_info["sha256"] == reference_library_info(snapshot, overlay=None)["sha256"]:
+        return result
+    try:
+        validate_library(snapshot, version, overlay=None)
+        difference = compare_libraries(active_path, snapshot)
+        if not difference.has_changes:
+            return result  # formatting/version-only TOML edits have no data impact
+        result = replace(result, warning=True, difference=difference, message="Standards update available.")
+        try:
+            validate_library(snapshot, version)
+        except OverlayConflict as exc:
+            return replace(result, validation_error=str(exc))
+        return result
+    except NeedsNewerStudio as exc:
+        return replace(result, warning=True, compatibility=str(exc), message="Standards update needs a newer Studio.")
+    except (ValueError, OSError, KeyError) as exc:
+        return replace(result, warning=True, validation_error=f"This reference-library update could not be validated: {exc}",
+                       message="Standards update needs attention.")
+
+
+def check_refresh(active_path, checkout, version):
+    """Fetch GitHub main without Git and prepare an actionable data comparison."""
+    try:
+        result = _check_snapshot(active_path, reference_library_info(active_path, overlay=None), checkout)
+        if not result.snapshot_path:
+            return result
+        return review_snapshot(active_path, result.snapshot_path, result.revision, version,
+                               revision_date=result.revision_date)
+    except Exception as exc:
+        return StandardsCheck(f"Standards update could not be checked: {exc}", details=str(exc))

@@ -392,7 +392,8 @@ def ensure_shared_pipeline(
             pipeline.update_inputs(session.experiment, session.total_data)
         elif not verified_source and not pipeline.matches_source_experiment(session.experiment):
             pipeline.update_experiment(session.experiment)
-        if pipeline.base_standard_archive is not current_standard_archive():
+        if (pipeline.base_standard_archive is not current_standard_archive()
+                and not getattr(pipeline, "_standards_refresh_pinned", False)):
             pipeline.standard_archive = current_standard_archive()
             pipeline.reference_library_path = Path(
                 current_standard_archive_path()
@@ -613,6 +614,12 @@ def current_standard_archive() -> pd.DataFrame:
     return _active_standard_archive
 
 
+def session_standard_archive(session):
+    """Use a session's retained library for recognition and material controls."""
+    pipeline = getattr(session, "pipeline", None)
+    return pipeline.standard_archive if pipeline is not None and getattr(pipeline, "_standards_refresh_pinned", False) else current_standard_archive()
+
+
 def current_standard_archive_path() -> str:
     return _active_standard_archive_path
 
@@ -642,6 +649,13 @@ def load_standard_archive_from_path(path: str | None) -> pd.DataFrame:
         _active_standard_archive = loaded_archive
         _active_standard_archive_path = str(target_path)
     return _active_standard_archive
+
+
+def activate_validated_standard_archive(path, archive):
+    """Publish an already validated archive without changing any session cache."""
+    global _active_standard_archive, _active_standard_archive_path
+    _active_standard_archive = archive
+    _active_standard_archive_path = str(path)
 
 
 def bundle_origin(directory: str | Path) -> dict[str, str] | None:
@@ -934,13 +948,17 @@ def reimport_detector_calibration(
     )
     preset = get_workflow_preset(session.workflow_key)
     config = pipeline_config_from_session(updated, preset)
+    prior = session.pipeline
+    pinned = prior is not None and getattr(prior, "_standards_refresh_pinned", False)
     updated.pipeline = ReductionPipeline(
-        experiment, total_data, channels, current_standard_archive(), config,
+        experiment, total_data, channels, prior.base_standard_archive if pinned else current_standard_archive(), config,
         source_directory=session.directory,
-        reference_library_path=current_standard_archive_path(),
+        reference_library_path=prior.reference_library_path if pinned else current_standard_archive_path(),
         input_files=raw_input_files(session.qtegra), build_diagnostic_plots=False,
         origin=session.origin,
     )
+    if pinned:
+        updated.pipeline._standards_refresh_pinned = True
     return updated
 
 
@@ -980,6 +998,27 @@ def populate_recalculated_cache(
             ensure_results_pb204(session, preset, export_settings or ExportSettings())
 
 
+def _retain_managed_library(function):
+    """Restored projects keep their own archive, without replacing the default."""
+    from functools import wraps
+
+    @wraps(function)
+    def restore(*args, **kwargs):
+        from GUI.standards_refresh import managed_selection_active
+        preserve = managed_selection_active()
+        archive, path = current_standard_archive(), current_standard_archive_path()
+        try:
+            restored = function(*args, **kwargs)
+            if preserve and restored.session.pipeline is not None:
+                restored.session.pipeline._standards_refresh_pinned = True
+            return restored
+        finally:
+            if preserve:
+                activate_validated_standard_archive(path, archive)
+    return restore
+
+
+@_retain_managed_library
 def restore_session_from_project(
     project_file: str | Path, *, progress: Callable[[str], None] | None = None,
 ) -> RestoredProject:
@@ -1993,7 +2032,8 @@ def get_downhole_plot_data(
     if ratio_name not in raw_ratios.columns:
         return None
     try:
-        archive = current_standard_archive()
+        archive = (session.pipeline.standard_archive if session.pipeline is not None
+                   else current_standard_archive())
         known_ratio = float(archive.loc[primary_standard, ratio_name + "*"])
     except Exception:
         return None
@@ -2110,7 +2150,8 @@ def get_session_plot_data(
     if not primary_standard:
         return None
     try:
-        archive = current_standard_archive()
+        archive = (session.pipeline.standard_archive if session.pipeline is not None
+                   else current_standard_archive())
         known_ratio = float(archive.loc[primary_standard, ratio_name + "*"])
     except Exception:
         return None

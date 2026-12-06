@@ -19,8 +19,17 @@ def installed_version() -> str:
         if not version:
             raise RuntimeError(f"Missing frozen UPbRPy version metadata: {bundled}")
         return version
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    if project.is_file():
+        # Editable environments can retain stale distribution metadata. The
+        # source version must match the loader used for standards compatibility.
+        try:
+            record = tomllib.loads(project.read_text(encoding="utf-8")).get("project", {})
+            if record.get("name") == "UPbRPy" and isinstance(record.get("version"), str):
+                return record["version"]
+        except (OSError, ValueError):
+            pass
     try:
         return metadata.version("UPbRPy")
-    except metadata.PackageNotFoundError:
-        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
-        return tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+    except metadata.PackageNotFoundError as exc:
+        raise RuntimeError("UPbRPy version metadata is unavailable.") from exc

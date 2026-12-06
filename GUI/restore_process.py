@@ -88,8 +88,18 @@ def _finish_payload(payload):
     restored = _unpickle(payload)
     if not isinstance(restored, RestoredProject) or restored.session.pipeline is None:
         raise ValueError("Invalid restored project")
-    archive = load_standard_archive_from_path(
-        None if restored.reference_library_path is None else str(restored.reference_library_path))
+    from GUI.services import current_standard_archive, current_standard_archive_path, activate_validated_standard_archive
+    from GUI.standards_refresh import managed_selection_active
+    preserve = managed_selection_active()
+    previous_archive, previous_path = current_standard_archive(), current_standard_archive_path()
+    try:
+        archive = load_standard_archive_from_path(
+            None if restored.reference_library_path is None else str(restored.reference_library_path))
+    finally:
+        if preserve:
+            activate_validated_standard_archive(previous_path, previous_archive)
+    if preserve:
+        restored.session.pipeline._standards_refresh_pinned = True
     # Archive identity is used to detect interactive library edits.
     restored.session.pipeline.standard_archive = archive
     return restored

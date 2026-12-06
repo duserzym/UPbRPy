@@ -5,9 +5,54 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from GUI.standards_updates import STANDARDS_PAGE
 from GUI.theme import active_theme
 from GUI.updater import DOWNLOAD_PAGE
-from GUI.labupdate.qt import (CheckUpdatesButton, VersionChip as SharedVersionChip,
+from GUI.labupdate.qt import (CheckUpdatesButton as SharedCheckUpdatesButton, VersionChip as SharedVersionChip,
                               WhatsNewCard, NotesLabel, release_notes_url)
 from GUI.labupdate.state import button_view
+
+
+class CheckUpdatesButton(SharedCheckUpdatesButton):
+    """Share the app-update icon, retaining a badge for pending standards."""
+    def __init__(self, updater, open_settings=None, parent=None):
+        super().__init__(updater, open_settings, parent)
+        updater.standardsChanged.connect(lambda: self._changed(updater.state))
+
+    def _changed(self, state):
+        super()._changed(state)
+        if self.updater.standards.warning and (self.updater.standards.snapshot_path or self.updater.standards.validation_error):
+            self.setProperty("badge", True)
+            self.setToolTip("Standards update available · Review reference changes")
+            self.update()
+
+    def _toggle(self):
+        controller = getattr(self.window(), "standards_controller", None)
+        root = self.window()
+        if controller is None and hasattr(root, "tabs"):
+            controller = getattr(root.tabs.currentWidget(), "standards_controller", None)
+        if self.updater.state.status in {"available", "ready", "downloading"} and self.updater.standards.warning:
+            chip = getattr(root, "version_chip", None)
+            if chip is None and hasattr(root, "tabs"):
+                chip = getattr(root.tabs.currentWidget(), "version_chip", None)
+            if chip:
+                chip.open_dialog()
+                return
+        if controller and self.updater.standards.warning and (self.updater.standards.snapshot_path or self.updater.standards.validation_error):
+            controller.show_notice()
+        else:
+            super()._toggle()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.property("badge"):
+            theme = active_theme()
+            check = self.updater.standards
+            critical = bool(check.difference and check.difference.calibration_standards
+                            and any(e["importance"] == "critical" for e in check.difference.reasons))
+            painter = QtGui.QPainter(self)
+            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+            painter.setPen(QtGui.QPen(QtGui.QColor("white"), 1.5))
+            painter.setBrush(QtGui.QColor("#d97706" if critical else theme.accent))
+            painter.drawEllipse(QtCore.QPointF(self.width() - 5, 5), 4, 4)
+            painter.end()
 
 
 def _last_check(updater):
@@ -97,7 +142,7 @@ class UpdatesDialog(QtWidgets.QDialog):
         layout.addWidget(self.standards_status)
         standards_row = QtWidgets.QHBoxLayout()
         self.standards_check = QtWidgets.QPushButton("Check standards")
-        self.standards_check.clicked.connect(updater.check_standards)
+        self.standards_check.clicked.connect(lambda: updater.check_standards())
         standards_row.addWidget(self.standards_check)
         self.standards_ack = QtWidgets.QPushButton("Acknowledge library change")
         self.standards_ack.clicked.connect(updater.acknowledge_standards)
@@ -108,6 +153,19 @@ class UpdatesDialog(QtWidgets.QDialog):
         standards_row.addWidget(standards_page)
         standards_row.addStretch()
         layout.addLayout(standards_row)
+        self.standards_review = QtWidgets.QPushButton("Review standards update")
+        self.standards_review.clicked.connect(self._review_standards)
+        standards_row.addWidget(self.standards_review)
+        self.standards_rollback = QtWidgets.QPushButton("Roll back standards")
+        self.standards_rollback.clicked.connect(lambda: self._controller().adopt(rollback=True) if self._controller() else None)
+        layout.addWidget(self.standards_rollback)
+        self.standards_sessions = QtWidgets.QPushButton("Review open sessions")
+        self.standards_sessions.clicked.connect(lambda: self._controller().review_sessions() if self._controller() else None)
+        layout.addWidget(self.standards_sessions)
+        self.auto_standards = QtWidgets.QCheckBox("Check standards automatically")
+        self.auto_standards.setChecked(updater.auto_standards)
+        self.auto_standards.toggled.connect(updater.set_auto_standards)
+        layout.addWidget(self.auto_standards)
         updater.stateChanged.connect(self._changed)
         updater.standardsChanged.connect(self._standards_changed)
         self._standards_changed()
@@ -154,6 +212,16 @@ class UpdatesDialog(QtWidgets.QDialog):
         self.notes_link.setVisible(state.status in {"available", "ready"})
         self._set_notes_link()
 
+    def _controller(self):
+        root = self.parentWidget()
+        if hasattr(root, "tabs"):
+            root = root.tabs.currentWidget()
+        return getattr(root, "standards_controller", None)
+
+    def _review_standards(self):
+        if self._controller():
+            self._controller().show_notice()
+
     def _standards_changed(self):
         status = self.updater.standards
         message = "Checking standards…" if self.updater.standards_checking else status.message
@@ -163,3 +231,10 @@ class UpdatesDialog(QtWidgets.QDialog):
         self.standards_status.setToolTip(escape("\n".join((*status.changed, status.details))))
         self.standards_check.setEnabled(not self.updater.standards_checking)
         self.standards_ack.setVisible(self.updater.standards_library_changed)
+        self.standards_sessions.setVisible(bool(self._controller() and self._controller()._review_prompt))
+        self.standards_review.setVisible(bool(status.snapshot_path and status.warning))
+        from GUI.standards_refresh import LibraryStore
+        try:
+            self.standards_rollback.setVisible(bool(LibraryStore().state().get("previous")))
+        except (ValueError, OSError):
+            self.standards_rollback.hide()

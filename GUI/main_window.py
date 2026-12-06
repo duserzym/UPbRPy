@@ -1540,6 +1540,13 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.capabilities_badge.hide()
         self.statusBar().addPermanentWidget(self.capabilities_badge)
         self.check_updates_button = CheckUpdatesButton(self.updater, self.version_chip.open_dialog)
+        self.standards_update_chip = QtWidgets.QPushButton("● Standards update")
+        self.standards_update_chip.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.standards_update_chip.hide()
+        self.statusBar().addPermanentWidget(self.standards_update_chip)
+        from GUI.standards_notice import StandardsController
+        self.standards_controller = StandardsController(self.updater, self)
+        self.standards_update_chip.clicked.connect(self.standards_controller.show_notice)
         self.statusBar().addPermanentWidget(self.check_updates_button)
 
         self.statusBar().showMessage("Ready. Import a Rich CSV or folder to begin.")
@@ -4446,7 +4453,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
     def _populate_material_menu(self, kind: str, *, replacing: str | None = None) -> None:
         menu = self.glass_add_menu if kind == "concentration" else self.secondary_add_menu
         menu.clear()
-        archive = current_standard_archive()
+        archive = self._spot_edit_archive()
         excluded = set(self._calibration_material_names(kind)) if replacing is None else {replacing}
         excluded.update((self.session.primary_68_standard, self.session.primary_76_standard,
                          self.session.primary_82_standard))
@@ -5183,13 +5190,25 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
 
     def _initialize_reference_library(self) -> None:
         saved_path = str(self.settings.value("reference_library_path", "", type=str) or "")
-        target_path = saved_path if saved_path else self.default_reference_library_path
+        from GUI.standards_refresh import LibraryStore
+        try:
+            custom_path = saved_path if saved_path and Path(saved_path).resolve() != Path(self.default_reference_library_path).resolve() else ""
+            target_path = LibraryStore().selected(custom_path) or self.default_reference_library_path
+        except (OSError, ValueError):
+            target_path = saved_path or self.default_reference_library_path
         try:
             load_standard_archive_from_path(target_path)
         except Exception as exc:
-            load_standard_archive_from_path(None)
-            self.settings.remove("reference_library_path")
-            self._reference_library_notice = f"Reference material library fallback to default after load failure: {exc}"
+            if saved_path and target_path != saved_path:
+                try:
+                    load_standard_archive_from_path(saved_path)
+                except Exception:
+                    load_standard_archive_from_path(None)
+                self._reference_library_notice = f"Managed standards could not be loaded; your custom path is kept: {exc}"
+            else:
+                load_standard_archive_from_path(None)
+                self.settings.remove("reference_library_path")
+                self._reference_library_notice = f"Reference material library fallback to default after load failure: {exc}"
         self.reference_library_path = current_standard_archive_path()
         self._update_reference_library_labels()
 
@@ -5238,7 +5257,11 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.reference_library_error.hide()
         self.reference_library_path = current_standard_archive_path()
         self.settings.setValue("reference_library_path", self.reference_library_path)
+        from GUI.standards_refresh import LibraryStore
+        LibraryStore().use_custom()
         self._update_reference_library_labels()
+        if self.session.pipeline is not None:
+            self.session.pipeline._standards_refresh_pinned = False
         self._clear_reduction_cache()
         self.append_log(f"Loaded reference material library: {self.reference_library_path}")
         overlay_error = current_standard_archive().attrs.get("overlay_error")
@@ -5727,10 +5750,11 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             restored.reference_library_path
             or default_reference_material_library_path()
         )
-        self.settings.setValue(
-            "reference_library_path",
-            self.reference_library_path,
-        )
+        from GUI.standards_refresh import managed_selection_active
+        if managed_selection_active():
+            self.reference_library_path = current_standard_archive_path()
+        else:
+            self.settings.setValue("reference_library_path", self.reference_library_path)
         self._populate_workflow_ui()
 
         workspace = restored.workspace
@@ -7309,7 +7333,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
 
     def _is_reference_material(self, sample_name: str) -> bool:
         """Recognize library aliases or exact normalized configured standards."""
-        archive = current_standard_archive()
+        archive = self._spot_edit_archive()
         # The library's Plesovice alias also accepts the Czech spelling
         # Plešovice. Keep the original candidate for libraries with accents.
         unaccented = "".join(
@@ -8746,11 +8770,15 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                 cache = self.session.reduction_cache
                 pb204 = (cache.get("results_pb204")
                          if cache.get("results_pb204_source") is finalized else None)
+                archive = self._spot_edit_archive()
+                self.results_table.set_glass_materials(archive.index[archive["material"].eq("glass")] if "material" in archive else ())
                 self.results_table.show_results(
                     finalized, review_flags=self._review_flags, pb204_frame=pb204)
             return
 
         if self.session.plot_mode == "depth_profile":
+            archive = self._spot_edit_archive()
+            self.results_table.set_glass_materials(archive.index[archive["material"].eq("glass")] if "material" in archive else ())
             depth_profile = self.session.reduction_cache.get(
                 "depth_profile_results"
             )

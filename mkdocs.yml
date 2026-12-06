@@ -79,6 +79,7 @@ nav:
       - First launch: get-started/first-launch.md
       - Open a session: get-started/open-session.md
       - Updates: get-started/updates.md
+      - Standards updates: get-started/standards-updates.md
   - Manual:
       - Import and auto-pick windows: manual/import.md
       - Review baseline and plateau picks: manual/selections.md
@@ -119,5 +120,6 @@ nav:
       - Tests: testing.md
       - Future bias correction limits: bias_correction_threshold.md
       - In-app updates and releases: in-app-updates.md
+      - Standards update implementation: development/standards-updates.md
       - Contributing: development/contributing.md
       - Manual screenshots: development/screenshots.md

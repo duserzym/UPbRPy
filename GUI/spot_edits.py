@@ -265,10 +265,9 @@ class SpotEditing:
                                                          self._spot_edit_archive())
         return str(frame["sample"].iloc[0])
 
-    @staticmethod
-    def _spot_edit_archive():
-        from GUI.services import current_standard_archive
-        return current_standard_archive()
+    def _spot_edit_archive(self):
+        from GUI.services import session_standard_archive
+        return session_standard_archive(self.session)
 
     def _confirm_material(self, spot, sample):
         old = self._spot_sample_map().get(spot, self._label_sample(spot))

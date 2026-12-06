@@ -2,11 +2,12 @@
 
 import os
 from pathlib import Path
+import time
 
 from PySide6 import QtCore
 
 from GUI.labupdate import qt as shared
-from GUI.standards_updates import StandardsCheck, check_standards
+from GUI.standards_updates import StandardsCheck, check_refresh
 from GUI.update_config import update_config
 from GUI.updates import installed_version
 
@@ -20,15 +21,32 @@ class _StandardsWorker(QtCore.QThread):
         super().__init__(parent)
         self.path = path
         self.checkout = checkout
+        self.version = parent.version
 
     def run(self):
-        self.result.emit(check_standards(self.path, self.checkout))
+        self.result.emit(check_refresh(self.path, self.checkout, self.version))
+
+
+class _RestoreWorker(_StandardsWorker):
+    def __init__(self, active, snapshot, revision, parent):
+        super().__init__(active, snapshot, parent)
+        self.revision = revision
+
+    def run(self):
+        from GUI.standards_updates import review_snapshot
+        try:
+            self.result.emit(review_snapshot(self.path, self.checkout, self.revision, self.version))
+        except Exception:
+            # Clear corrupt or missing pending records; the scheduled check can retry.
+            self.result.emit(StandardsCheck("Standards will be checked again.", snapshot_path=str(self.checkout)))
+
 
 
 class Updater(shared.Updater):
     """Keep Studio's standards lifecycle alongside the shared application updater."""
 
     standardsChanged = QtCore.Signal()
+    standardsNotice = QtCore.Signal()
 
     def __init__(self, parent=None, *, opener=None, runner=None, preview=None,
                  version=None, settings=None, root=None, config=None):
@@ -37,10 +55,26 @@ class Updater(shared.Updater):
                          preview=preview or os.environ.get("UPBRPY_UPDATE_PREVIEW"),
                          settings=settings, root=root)
         self._standards_job = None
+        self._noticed_revisions = set()
+        self._standards_manual = False
         self.standards = StandardsCheck("Standards have not been checked.")
         self._standards_timer = QtCore.QTimer(self)
         self._standards_timer.setInterval(self._initial_timer.interval())
         self._standards_timer.timeout.connect(self._scheduled_standards_check)
+        QtCore.QTimer.singleShot(0, self._restore_standards_notice)
+
+    def _restore_standards_notice(self):
+        path = self.prefs.value("standards/pending_snapshot", "", type=str)
+        revision = self.prefs.value("standards/pending_revision", "", type=str)
+        if path and Path(path).is_dir() and not self._preview and not self._closing:
+            from GUI.services import current_standard_archive_path
+            # Reuse the worker for local comparisons too; no UI-thread hashing.
+            job = _RestoreWorker(current_standard_archive_path(), path, revision, self)
+            self._standards_job = job
+            job.result.connect(self._standards_result)
+            job.finished.connect(self._standards_finished)
+            shared._RUNNING.add(job)
+            job.start()
 
     def _start_scheduler(self):
         if not self._started and not self._preview and not self._closing:
@@ -68,11 +102,36 @@ class Updater(shared.Updater):
 
     def _scheduled_standards_check(self):
         self._standards_timer.setInterval(self._timer.interval())
-        self.check_standards()
+        if self.standards_due():
+            # Keep the original no-argument callback contract for embedding apps.
+            # The automatic context is applied before any throttle/manual logic.
+            self._standards_scheduled = True
+            try:
+                self.check_standards()
+            finally:
+                self._standards_scheduled = False
 
-    def check_standards(self):
+    @property
+    def auto_standards(self):
+        return self.prefs.value("standards/automatic", True, type=bool)
+
+    def set_auto_standards(self, enabled):
+        self.prefs.setValue("standards/automatic", bool(enabled))
+
+    def standards_due(self, now=None):
+        now = time.time() if now is None else now
+        last = float(self.prefs.value("standards/last_attempt", 0))
+        return self.auto_standards and (now < last or now - last >= 5.5 * 3600)
+
+    def check_standards(self, manual=True):
+        if getattr(self, "_standards_scheduled", False):
+            manual = False
         if self._preview or self._standards_job is not None or self._closing:
             return
+        if not manual and not self.standards_due():
+            return
+        self._standards_manual = bool(manual)
+        self.prefs.setValue("standards/last_attempt", time.time())
         from GUI.services import current_standard_archive_path
 
         default_checkout = Path.home() / "UPbRPy" / "upb-standards"
@@ -91,10 +150,21 @@ class Updater(shared.Updater):
 
     @QtCore.Slot(object)
     def _standards_result(self, result):
-        self.standards = result
+        # Failed automatic checks leave the pending badge and notice intact.
+        if not result.snapshot_path and not result.validation_error and self.standards.snapshot_path:
+            from dataclasses import replace
+            self.standards = replace(self.standards, message=result.message, details=result.details)
+        elif result.snapshot_path or result.validation_error or self._standards_manual or result.digest:
+            self.standards = result
+        if result.snapshot_path:
+            self.prefs.setValue("standards/pending_snapshot", result.snapshot_path if result.warning else "")
+            self.prefs.setValue("standards/pending_revision", result.revision if result.warning else "")
         if result.digest and not self.prefs.value("standards/reviewed_digest", "", type=str):
             self.prefs.setValue("standards/reviewed_digest", result.digest)
         self.standardsChanged.emit()
+        if (result.snapshot_path or result.validation_error) and result.warning and result.revision not in self._noticed_revisions:
+            self._noticed_revisions.add(result.revision)
+            self.standardsNotice.emit()
 
     @QtCore.Slot()
     def _standards_finished(self):

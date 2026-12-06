@@ -551,14 +551,17 @@ class StageTask:
             self._experiment_token = None
         references = {name: getattr(session, name)
                       for name in ("total_data", "experiment", "qtegra", "channels")}
-        references["archive"] = current_standard_archive()
+        pinned = session.pipeline is not None and getattr(session.pipeline, "_standards_refresh_pinned", False)
+        references["archive"] = (session.pipeline.base_standard_archive if pinned else current_standard_archive())
+        library_path = ((str(session.pipeline.reference_library_path) if session.pipeline.reference_library_path is not None else None)
+                        if pinned else current_standard_archive_path())
         if plot_ratio is not None:
             references["plot_ratio"] = plot_ratio
         if session.pipeline is not None:
             for name in ("experiment", "total_data", "channels", "base_standard_archive"):
                 references[f"pipeline.{name}"] = getattr(session.pipeline, name)
         self._prepare("stage", (session, preset_key, settings, stage, tuple(stages),
-                                references["archive"], current_standard_archive_path()), references)
+                                references["archive"], library_path), references)
 
     def prepare_preview(self, qtegra, options):
         self._prepare("preview", (qtegra, options), {})

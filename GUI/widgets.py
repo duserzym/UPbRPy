@@ -5584,8 +5584,11 @@ class ResultsTableWidget(QtWidgets.QWidget):
 
     def set_glass_materials(self, names: Iterable[str]) -> None:
         """Replace glass sample names; apply defaults to reclassified spots."""
+        materials = set(map(str, names))
+        if materials == self._glass_materials:
+            return
         previous = self._glass_spot_names()
-        self._glass_materials = set(map(str, names))
+        self._glass_materials = materials
         current = self._glass_spot_names()
         self._set_spot_inclusions({**dict.fromkeys(previous - current, True),
                                    **dict.fromkeys(current - previous, self._show_glasses)})

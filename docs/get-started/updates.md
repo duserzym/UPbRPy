@@ -20,6 +20,7 @@ Source checkouts and applications that cannot replace themselves show a reason
 and link to the download page. Update a source checkout using your normal source
 workflow.
 
-A reference-library warning is separate from an application update. Review a
-changed library before acknowledging its warning, because it can affect later
-reductions. See [the release mechanism](../in-app-updates.md) for development details.
+Reference standards update independently of the app. Studio announces changed
+library data and can check, update and roll back a downloaded library.
+See [Standards updates](standards-updates.md) for the review and recomputation
+workflow, and [the release mechanism](../in-app-updates.md) for app-update details.
