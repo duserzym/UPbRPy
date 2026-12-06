@@ -109,12 +109,12 @@ kind = "journal_article"
 doi = "10.1111/j.1751-908X.2009.00023.x"
 url = "https://doi.org/10.1111/j.1751-908X.2009.00023.x"
 
-[sources."paces1993"]
-display = "Paces, J.B. & Miller, J.D., Jr. (1993). Precise U-Pb ages of Duluth Complex and related mafic intrusions, northeastern Minnesota: Geochronological insights to physical, petrogenetic, paleomagnetic, and tectonomagmatic processes associated with the 1.1 Ga Midcontinent Rift System. Journal of Geophysical Research: Solid Earth 98(B8), 13997-14013. doi:10.1029/93JB01159"
+[sources."swanson_hysell2021"]
+display = "Swanson-Hysell, N.L., Hoaglund, S.A., Crowley, J.L., Schmitz, M.D., Zhang, Y. & Miller, J.D., Jr. (2021). Rapid emplacement of massive Duluth Complex intrusions within the North American Midcontinent Rift. Geology 49(2), 185-189. doi:10.1130/G47873.1"
 kind = "journal_article"
-doi = "10.1029/93JB01159"
-url = "https://doi.org/10.1029/93JB01159"
-file = "Paces1993aPrecise U-Pb ages of Duluth Coa.pdf"
+doi = "10.1130/G47873.1"
+url = "https://doi.org/10.1130/G47873.1"
+notes = "Data repository DOI: 10.1130/GEOL.S.12935057. FC-1 dates: Table 1 and Tables DR1/DR2. Ratio means are derived from Table DR1 in CAIDTIMS_DataTable_081420_MSrev.xlsx, IDTIMS-radiogenic, fractions z18-z27; no weighted-mean ratios are published."
 
 [sources."slama2008"]
 display = "Sláma, J., Košler, J., Condon, D.J., Crowley, J.L., Gerdes, A., Hanchar, J.M., Horstwood, M.S.A., Morris, G.A., Nasdala, L., Norberg, N., Schaltegger, U., Schoene, B., Tubrett, M.N. & Whitehouse, M.J. (2008). Plešovice zircon — A new natural reference material for U–Pb and Hf isotopic microanalysis. Chemical Geology 249(1-2), 1-35. doi:10.1016/j.chemgeo.2007.11.005"

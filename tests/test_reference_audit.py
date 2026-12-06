@@ -125,8 +125,62 @@ def test_nist_legacy_ratios_and_fc1_citations(measurements, archive):
         assert 'Woodhead' in rows.loc[quantities[3], 'source']
         assert '419.19' in rows.loc[quantities[0], 'notes']
     rows = measurements[measurements.standard.eq('FC1')].set_index('quantity')
-    assert 'Schoene' in rows.loc['206Pb/238U*', 'notes']
-    assert 'Paces' in rows.loc['207Pb/206Pb_age', 'source']
+    assert 'derived' in rows.loc['206Pb/238U*', 'source_locator']
+    assert 'Swanson-Hysell' in rows.loc['207Pb/206Pb_age', 'source']
+
+
+def test_fc1_swanson_hysell_ratios_dates_and_basis(measurements, archive):
+    from scipy.optimize import brentq
+    from UPbRPy.constants import lambda_235, lambda_238
+
+    rows = measurements[measurements.standard.eq('FC1')].set_index('quantity')
+    ratios = rows[rows.role.eq('radiogenic_ratio')]
+    expected = {
+        '206Pb/238U*': (0.1852894162586702, 2.9057328949201066e-05),
+        '207Pb/235U*': (1.944687832672765, 0.0005257706056556679),
+        '207Pb/206Pb*': (0.07611928246989288, 9.657432370474284e-06),
+    }
+    assert set(ratios.index) == set(expected)
+    for quantity, (value, error) in expected.items():
+        assert (ratios.loc[quantity, 'value'], ratios.loc[quantity, 'uncertainty']) == (value, error)
+        assert ratios.loc[quantity, 'uncertainty_type'] == '2sd'
+        assert archive.loc['FC1', quantity] == value  # Direct data survive age/link derivation.
+        assert 'not published mean ratios' in ratios.loc[quantity, 'source_locator']
+        assert 'Th/U magma = 3' in ratios.loc[quantity, 'notes']
+        assert '137.88' in ratios.loc[quantity, 'notes']
+    for quantity, expected_age in [('206Pb/238U_age', (1095.81, 1.14, 'expanded_95')),
+                                   ('207Pb/206Pb_age', (1098.21, 0.25, '2sd'))]:
+        assert tuple(rows.loc[quantity, ['value', 'uncertainty', 'uncertainty_type']]) == expected_age
+    assert '0.16/0.34/1.14' in rows.loc['206Pb/238U_age', 'notes']
+    age68 = np.log1p(archive.loc['FC1', '206Pb/238U*']) / lambda_238 / 1e6
+    ratio76 = archive.loc['FC1', '207Pb/206Pb*']
+    age76 = brentq(lambda t: np.expm1(lambda_235*t*1e6) / np.expm1(lambda_238*t*1e6)
+                  / 137.88 - ratio76, 100, 4000)
+    assert age68 == pytest.approx(1095.81, abs=.02)
+    assert age76 == pytest.approx(1098.21, abs=.01)
+    # As for PL/KNW, independent means keep their source basis, without forced closure.
+    assert accepted_dates(archive, ['FC1']).loc['FC1', '207Pb/206Pb'] == pytest.approx(1097.3094, abs=.001)
+    assert 'concordia_age' not in rows.index
+    assert np.isnan(archive.loc['FC1', '208Pb/232Th*'])
+    assert rows.loc[['29Si', '91Zr'], 'value'].tolist() == [151443.22960004435, 487760.24454904505]
+    assert rows.loc[['206Pb/204Pb_i', '207Pb/204Pb_i', '208Pb/204Pb_i'], 'value'].tolist() == [
+        16.888369884, 15.46406677624024, 36.5397429652]
+
+
+def test_fc1_primary_corrected_ratio_shift_is_applied_once(archive):
+    from UPbRPy.fractionation import apply_DH_correction, apply_session_correction
+
+    old = archive.copy(deep=True)
+    old.loc['FC1', '206Pb/238U*'] = .18522
+    raw = traces('FC1').drop(columns=[c for c in traces('FC1') if c.endswith('_DH_corrected')])
+    corrected = []
+    for library in (old, archive):
+        options = dict(ratio_names=['206Pb/238U'], build_plot=False, model='mean')
+        dh = calc_DH_fractionations_rad(raw, library, **options)
+        after_dh = apply_DH_correction(raw, dh)
+        session = calc_session_fractionation_rad(after_dh, library, **options)
+        corrected.append(apply_session_correction(after_dh, session)['206Pb/238U_fractionation_corrected'])
+    np.testing.assert_allclose(corrected[1] / corrected[0], 1.0003747773386795, rtol=1e-12)
 
 
 @pytest.mark.parametrize('role', ['radiogenic_ratio', 'initial_ratio', 'isotope_ratio', 'total_ratio'])

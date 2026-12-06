@@ -19,11 +19,11 @@ from UPbRPy.standards import (
 
 
 BASE_INFO = {
-    "version": "format-2+sha256.3be06cbebd65",
-    "sha256": "3be06cbebd65c62f4d37d5cd21028ce1c6bc3d9ff96486d65acac0436b7414ab",
+    "version": "format-2+sha256.264bc1ed662c",
+    "sha256": "264bc1ed662c310c1ed8782f6d81d7199c16680be9a930c01e787a18a8bbacac",
     "repository": "https://github.com/duserzym/upb-standards",
-    "revision": "1fd9cd1cb3dd0475b6fd20e4ba3347ef148fbaa0",
-    "commit_date": "2026-12-05T17:34:55-06:00",
+    "revision": "c7240f03c75c8a79f3aad4e7da6bd5129cf20c12",
+    "commit_date": "2026-12-05T18:27:45-06:00",
 }
 
 

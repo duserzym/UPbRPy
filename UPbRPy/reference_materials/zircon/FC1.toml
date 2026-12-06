@@ -33,32 +33,33 @@ notes = "Canonical initial/common-Pb ratio; reciprocal and cross-ratios are deri
 role = "radiogenic_ratio"
 unit = "ratio"
 status = "provisional"
-source = "boise_upbr26_archive"
-locator = "Analyte & Standards Archive, FC1 column"
-notes = "Legacy stored aggregate ratios attributed by the Boise sheet to Schoene et al. (2007), not Paces and Miller (1993). Schoene et al. (2006/2007) attribution requires recovery of the exact publication and aliquot selection; the available evidence does not establish a published weighted mean. Values retained pending that review. Reciprocal and linked ratios are derived."
+source = "swanson_hysell2021"
+locator = "Table DR1, IDTIMS-radiogenic, FC-1 z18-z27 (rows 30-39); derived weighted means, not published mean ratios"
+notes = "Inverse-variance weighted means derived here from all ten FC-1 fractions at full spreadsheet precision: 206Pb/238U in N30:N39 (2s percent errors O30:O39), 207Pb/235U in L30:L39 (M30:M39), and 207Pb/206Pb in J30:J39 (K30:K39). For each fraction sigma = ratio * percent_error / 200; weights = 1/sigma^2; stored absolute uncertainties are 2/sqrt(sum(weights)), internal analytical 2s standard errors without MSWD inflation (as for KNW). Ratio MSWDs are 1.440120, 0.743398 and 0.937090, respectively. Corrected for fractionation, ET535 tracer, common Pb and initial 230Th disequilibrium with Th/U magma = 3; Jaffey et al. (1971) decay constants. The 207Pb/235U mean retains the source 238U/235U = 137.88 basis. All three independently weighted ratios are preserved as for other direct ID-TIMS records; no normalization or forced closure to the library's 137.818 basis is applied. The mean 206Pb/238U gives 1095.806465 Ma; 207Pb/206Pb gives 1098.209459 Ma on 137.88 (1097.309401 Ma on 137.818). These are derived ratios, not published weighted-mean ratios. Reciprocal ratios are derived."
 
 [standards."FC1".measurements.values]
-"206Pb/238U*" = 0.18522
-"207Pb/235U*" = 1.94403
+"206Pb/238U*" = { value = 0.1852894162586702, uncertainty = 2.9057328949201066e-05, uncertainty_type = "2sd" }
+"207Pb/235U*" = { value = 1.944687832672765, uncertainty = 0.0005257706056556679, uncertainty_type = "2sd" }
+"207Pb/206Pb*" = { value = 0.07611928246989288, uncertainty = 9.657432370474284e-06, uncertainty_type = "2sd" }
 
 [[standards."FC1".measurements]]
 role = "reference_age"
 unit = "Ma"
-status = "provisional"
-source = "paces1993"
-locator = "Table 4, p. 14006; FC1 discussion, p. 14003"
-notes = "FC1 weighted average 207Pb*/206Pb* crystallisation age. The methods state that all errors are 95% confidence limits."
+status = "recommended"
+source = "swanson_hysell2021"
+locator = "Table 1, FC-1; Table DR1, W40"
+notes = "Published Th-corrected weighted-mean 206Pb/238U CA-ID-TIMS date, n = 10/10, MSWD = 1.44. Published 2s X/Y/Z uncertainties are 0.16/0.34/1.14 Ma: analytical / analytical plus tracer / analytical plus tracer plus decay constants. The stored 1.14 Ma is the full Z uncertainty, following the other CA-ID-TIMS reference ages (S513 and LTSE). This is a system-specific date; no concordia-age assumption is assigned."
 
 [standards."FC1".measurements.values]
-"207Pb/206Pb_age" = { value = 1099.0, uncertainty = 0.6, uncertainty_type = "expanded_95" }
+"206Pb/238U_age" = { value = 1095.81, uncertainty = 1.14, uncertainty_type = "expanded_95" }
 
 [[standards."FC1".measurements]]
 role = "reference_age"
 unit = "Ma"
-status = "provisional"
-source = "paces1993"
-locator = "Table 4, p. 14006; FC1 discussion, p. 14003"
-notes = "Concordance assumption, not a published concordia age. The published 207Pb/206Pb age is repeated here as concordia_age so UPbRPy can derive the radiogenic ratios that are not stored. Before the 2026-11 audit this record stored 1099.0 Ma under concordia_age."
+status = "recommended"
+source = "swanson_hysell2021"
+locator = "Tables DR1/DR2, FC-1; Table DR1, W41"
+notes = "Published weighted-mean 207Pb/206Pb date, n = 10, MSWD = 0.94; uncertainty is 2s analytical. The published date uses 238U/235U = 137.88 with Jaffey et al. (1971) decay constants; it is 1097.31 Ma on the library's 137.818 basis. The directly stored 207Pb/206Pb ratio takes precedence over age-derived ratios."
 
 [standards."FC1".measurements.values]
-"concordia_age" = 1099.0
+"207Pb/206Pb_age" = { value = 1098.21, uncertainty = 0.25, uncertainty_type = "2sd" }

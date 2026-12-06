@@ -13,7 +13,7 @@ import tarfile
 import tomllib
 
 REPOSITORY = "https://github.com/duserzym/upb-standards"
-DEFAULT_REV = "1fd9cd1cb3dd0475b6fd20e4ba3347ef148fbaa0"
+DEFAULT_REV = "c7240f03c75c8a79f3aad4e7da6bd5129cf20c12"
 SNAPSHOT = Path(__file__).resolve().parents[1] / "UPbRPy/reference_materials"
 MINERALS = {"apatite", "carbonate", "glass", "hematite", "rutile", "titanite", "zircon"}
 
