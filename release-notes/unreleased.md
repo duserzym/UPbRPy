@@ -1,6 +1,0 @@
-- Export uncertainty headers now state sigma, absolute/percent units and budget; writer-only renaming preserves numbers, engine keys, saved presets and old-project compatibility.
-- Selected systematic date totals now include the documented primary reference-value term shared with formatted ±2s-sys; matching budgets agree while formatted totals remain unchanged.
-- Each session now exports into its own data folder by default; a changed folder is remembered per session, and a folder that already holds another session's export gets a session subfolder instead of being overwritten.
-- When an export finishes, Finder (or File Explorer) opens on the exported files.
-- Every export folder gets a README.md explaining which file to use for final data and what each uncertainty column includes; the export panel has matching hints and a "Which file should I use?" guide.
-- Export panel dropdowns and card arrows now match the rest of Studio.
