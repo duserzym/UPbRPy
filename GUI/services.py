@@ -278,6 +278,7 @@ def pipeline_config_from_session(
         common_pb_options=common_pb_options,
         uncertainty=UncertaintySettings(
             propagate_baseline=True,
+            propagate_calibration_fit=session.propagate_calibration_fit,
             propagate_decay_constants=session.propagate_decay_constants,
             propagate_u238_u235=session.propagate_u238_u235,
             long_term_reproducibility_mode=(
@@ -1129,6 +1130,7 @@ def restore_session_from_project(
     session.include_calibration_uncertainty = (
         config.decision.include_calibration_uncertainty
     )
+    session.propagate_calibration_fit = config.uncertainty.propagate_calibration_fit
     session.propagate_decay_constants = (
         config.uncertainty.propagate_decay_constants
     )

@@ -1,0 +1,2 @@
+
+- Session-inclusive ratio and date uncertainties now include uncertainty of the fitted downhole and session calibration, estimated by leaving out whole primary-reference spots and refitting. Internal errors and central values are unchanged. This is on by default, including for older projects. Turn off **Propagate calibration-fit uncertainty** to reproduce Studio 0.1.17 export values. With fewer than three primary spots or a failed refit, the component is unavailable and the previous budget is retained with a warning. Audit files show the component separately.

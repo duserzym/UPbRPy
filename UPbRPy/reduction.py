@@ -257,20 +257,23 @@ def calc_68_76_discordance(t68, t76, s68, s76):
 
     return disc * 100, s * 2 / disc * 100
 
-def calc_depth_profile(fractionation_corrected_ratios, session_correction_results):
+def calc_depth_profile(fractionation_corrected_ratios, session_correction_results, *, calibration_fit=None):
     """Calculate corrected sweep-wise ratios and their uncertainties.
 
     The input already contains downhole- and session-corrected ratios. For each
     sweep, this function propagates the raw counting-statistics uncertainty and
-    the scalar residual scatter of the session correction. The downhole model
-    is treated as systematic, and correlations introduced by either correction
-    are not propagated between sweeps.
+    the scalar residual scatter of the session correction. The optional
+    calibration_fit mapping adds the whole-primary-spot joint downhole/session
+    jackknife variance. Cross-cycle covariances are not exported.
 
     Parameters
     ----------
     fractionation_corrected_ratios : pandas.DataFrame
         Sweep-wise ratios after downhole and session correction. Each
         calibrated ratio must retain its raw ``*_2e`` counting uncertainty.
+    calibration_fit : dict or None, optional
+        Absolute one-sigma joint, session-only and downhole-effect components.
+        Missing or nonfinite joint estimates retain the previous budget.
     session_correction_results : dict
         Session correction models and their residual one-sigma scatter.
 
@@ -310,6 +313,21 @@ def calc_depth_profile(fractionation_corrected_ratios, session_correction_result
             (measured_ratio_1sigma / measured_ratio) ** 2
             + (session_scatter / session_factor) ** 2
         )
+
+        if calibration_fit is not None and isotope_ratio in calibration_fit:
+            components = calibration_fit[isotope_ratio]
+            fit = np.asarray(components['joint'])
+            with_calibration_1sigma = np.where(
+                np.isfinite(fit), np.sqrt(with_calibration_1sigma**2 + fit**2),
+                with_calibration_1sigma,
+            )
+            base = isotope_ratio + '_fractionation_corrected'
+            for component, token in [('joint', 'calibration_fit'), ('session_only', 'session_fit'),
+                                     ('downhole_effect', 'downhole_fit')]:
+                error = 2 * np.asarray(components[component])
+                depthpro_ratios[base + '_2e_' + token] = error
+                depthpro_ratios[base + '_2e_' + token + '%'] = error / np.abs(corrected_ratio) * 100
+            depthpro_ratios[base + '_calibration_fit_fallback'] = ~np.isfinite(fit)
 
         depthpro_ratios[isotope_ratio + '_session_correction_1s'] = session_scatter
         fit_times = np.asarray(
@@ -649,6 +667,7 @@ def calc_ratio_mean_and_uncertainty(
     session_correction_results,
     sep='_',
     ratio_aggregation="arithmetic",
+    *, calibration_fit=None,
 ):
     """Aggregate corrected sweeps into spot ratios, ages, and uncertainties.
 
@@ -662,6 +681,9 @@ def calc_ratio_mean_and_uncertainty(
     fractionation_corrected_ratios : pandas.DataFrame
         Plateau sweeps after downhole and session correction. Sweeps rejected
         by the saved plateau filter must already be absent.
+    calibration_fit : dict or None, optional
+        Absolute one-sigma joint, session-only and downhole-effect components.
+        Missing or nonfinite joint estimates retain the previous budget.
     session_correction_results : dict
         Session correction models and their residual one-sigma scatter.
     sep : str
@@ -687,8 +709,8 @@ def calc_ratio_mean_and_uncertainty(
     -----
     The analytical branch uses the standard error of the retained plateau
     sweeps. The calibration-inclusive branch adds the scalar session residual
-    scatter in quadrature. Coefficient covariance and cross-ratio calibration
-    covariance are deliberately not propagated.
+    scatter in quadrature. The optional calibration_fit mapping adds joint
+    downhole/session jackknife variance once; cross-ratio calibration covariance is not exported.
     """
     aggregation = normalize_ratio_aggregation_method(ratio_aggregation)
     records = []
@@ -832,6 +854,17 @@ def calc_ratio_mean_and_uncertainty(
                     + baseline_corrected_1sigma**2
                     + (corrected_mean * session_scatter / session_factor) ** 2
                 )
+            if calibration_fit is not None and isotope_ratio in calibration_fit:
+                components = calibration_fit[isotope_ratio]
+                fit = components['joint'].get(spot_name, np.nan)
+                if np.isfinite(fit):
+                    with_calibration_1sigma = np.sqrt(with_calibration_1sigma**2 + fit**2)
+                for component, token in [('joint', 'calibration_fit'), ('session_only', 'session_fit'),
+                                         ('downhole_effect', 'downhole_fit')]:
+                    error = 2 * components[component].get(spot_name, np.nan)
+                    record[isotope_ratio + '_2e_' + token] = error
+                    record[isotope_ratio + '_2e_' + token + '%'] = error / abs(corrected_mean) * 100
+                record[isotope_ratio + '_calibration_fit_fallback'] = not np.isfinite(fit)
             fit_times = np.asarray(
                 session_result.get('fit_observations', {}).get('time', []),
                 dtype=float,

@@ -1,0 +1,551 @@
+{
+ "spot": {
+  "207Pb/235U": [
+   "0x1.749aa05151b5cp-1",
+   "0x1.7bb15c6b4873cp-1",
+   "0x1.8149cad2213a3p-1",
+   "0x1.78602a991c3dep-1",
+   "0x1.7dfee687c3d98p-1"
+  ],
+  "207Pb/235U_2e%": [
+   "0x1.55068879858ffp+2",
+   "0x1.65370fe96bbe3p+2",
+   "0x1.567bec141a366p+2",
+   "0x1.5dd7e9ea44257p+2",
+   "0x1.75e2f44594cc9p+2"
+  ],
+  "206Pb/238U": [
+   "0x1.7901e06f3f59ap-4",
+   "0x1.78eca085645eap-4",
+   "0x1.733f1ce8f436ep-4",
+   "0x1.6f03a515e5939p-4",
+   "0x1.778130acc418ep-4"
+  ],
+  "206Pb/238U_2e%": [
+   "0x1.70ed2f97ca524p+1",
+   "0x1.782ac8c9a4719p+1",
+   "0x1.690b79de2a59fp+1",
+   "0x1.68402578a291dp+1",
+   "0x1.775e8c01c1c01p+1"
+  ],
+  "err_corr": [
+   "-0x1.01960b44f2f36p-7",
+   "0x1.0d9ddbf759726p-4",
+   "-0x1.939626a2f535dp-8",
+   "0x1.960b9e2a29b96p-6",
+   "-0x1.fca583c270a4fp-5"
+  ],
+  "tw_rho": [
+   "0x1.c9a4a79e341e4p-4",
+   "0x1.9924f38903038p-5",
+   "0x1.698e7128f6e3dp-4",
+   "0x1.9a0aa8cc33c8bp-5",
+   "0x1.60e53b09bea2fp-3"
+  ],
+  "207Pb/235U_age": [
+   "0x1.159d13b29cec6p+9",
+   "0x1.19aa7010b876dp+9",
+   "0x1.1cd7744b86fccp+9",
+   "0x1.17c60a9406c69p+9",
+   "0x1.1af9a9da76edcp+9"
+  ],
+  "207Pb/235U_age_2e%": [
+   "0x1.06b0d202e7378p+2",
+   "0x1.122a5bc3cb790p+2",
+   "0x1.061d3f7f431e2p+2",
+   "0x1.0cf66777cb94ep+2",
+   "0x1.1ea00bf32bf2ap+2"
+  ],
+  "207Pb/235U_age_2e": [
+   "0x1.6ca1edf113ddfp+4",
+   "0x1.821d796fbbca4p+4",
+   "0x1.754e23f0c26bbp+4",
+   "0x1.783e38e755f02p+4",
+   "0x1.958a0668a2e74p+4"
+  ],
+  "206Pb/238U_age": [
+   "0x1.1bcdba9280f52p+9",
+   "0x1.1bbe6a95d6e6cp+9",
+   "0x1.17a657cbf6cdep+9",
+   "0x1.14983a8aec7c9p+9",
+   "0x1.1ab87b0f32cc0p+9"
+  ],
+  "206Pb/238U_age_2e%": [
+   "0x1.6126a11d2a04dp+1",
+   "0x1.6815cf20d9bbbp+1",
+   "0x1.59d365768f798p+1",
+   "0x1.5939e91020e20p+1",
+   "0x1.6760b0d856169p+1"
+  ],
+  "206Pb/238U_age_2e": [
+   "0x1.f520a5a6f1a70p+3",
+   "0x1.fedc1724e8b86p+3",
+   "0x1.e38ced21c3885p+3",
+   "0x1.dd7048737ff30p+3",
+   "0x1.fc04771c6d244p+3"
+  ],
+  "208Pb/232Th_age": [
+   "0x1.1a47b32f2f350p+9",
+   "0x1.1794dc91c1a7bp+9",
+   "0x1.17acd02cd06cep+9",
+   "0x1.1911d20bbc9a7p+9",
+   "0x1.19d2d1769394dp+9"
+  ],
+  "208Pb/232Th_age_2e%": [
+   "0x1.bd45211d8b049p+0",
+   "0x1.6c3daf0acbfe6p+0",
+   "0x1.9ff9a24f49be6p+0",
+   "0x1.7418bbfdf20acp+0",
+   "0x1.23e51102494ddp+1"
+  ],
+  "208Pb/232Th_age_2e": [
+   "0x1.3a3a2699af8b0p+3",
+   "0x1.fd2cd6177f503p+2",
+   "0x1.22d83c1530b34p+3",
+   "0x1.05766ee8b09c2p+3",
+   "0x1.9b5066ec62aadp+3"
+  ],
+  "disc%": [
+   "-0x1.8e4a44dd6d28ap+3",
+   "-0x1.e99226b8f53dcp+1",
+   "0x1.106deeae7a0a6p+3",
+   "0x1.6118c85b129d7p+2",
+   "0x1.ccde1f6823d78p-2"
+  ],
+  "disc_2e%": [
+   "-0x1.7ed9d80a214eep+7",
+   "-0x1.0c0a187c0e71dp+9",
+   "0x1.7173024fb451cp+7",
+   "0x1.360e56a516536p+8",
+   "0x1.2a31bc0b7ae52p+12"
+  ],
+  "238U/206Pb": [
+   "0x1.5baa1157a00ebp+3",
+   "0x1.5bbdaaf6e9f8ep+3",
+   "0x1.610f26eaf2779p+3",
+   "0x1.65216c558c520p+3",
+   "0x1.5d0e3bb4b0006p+3"
+  ],
+  "238U/206Pb_2e%": [
+   "0x1.70ed2f97ca522p+1",
+   "0x1.782ac8c9a4719p+1",
+   "0x1.690b79de2a5a0p+1",
+   "0x1.68402578a291dp+1",
+   "0x1.775e8c01c1bffp+1"
+  ],
+  "207Pb/206Pb": [
+   "0x1.d5f8c1ec0bddbp-5",
+   "0x1.df04b662dcc6ap-5",
+   "0x1.ed82f6ad9c06fp-5",
+   "0x1.e7a7a79d70cdap-5",
+   "0x1.e3bee881be94dp-5"
+  ],
+  "207Pb/206Pb_2e%": [
+   "0x1.34740ef0fc606p+2",
+   "0x1.38fd4f429436dp+2",
+   "0x1.335df98d39fd1p+2",
+   "0x1.35190a857bd9dp+2",
+   "0x1.6527db7385fe4p+2"
+  ],
+  "208Pb/232Th": [
+   "0x1.d0152a4527d73p-6",
+   "0x1.cb959c286f434p-6",
+   "0x1.cbbd8795be39dp-6",
+   "0x1.ce10972c3aeecp-6",
+   "0x1.cf52505d14ce7p-6"
+  ],
+  "208Pb/232Th_2e%": [
+   "0x1.c3847d8999342p+0",
+   "0x1.714d6eb11f330p+0",
+   "0x1.a5c1eb43dffb9p+0",
+   "0x1.794b81bc08465p+0",
+   "0x1.27fbd11957db4p+1"
+  ],
+  "207Pb/235U_2e": [
+   "0x1.3dab2f3cdc6a2p-5",
+   "0x1.53147b4151bf1p-5",
+   "0x1.49e341bd16bf1p-5",
+   "0x1.492e6d46b13ffp-5",
+   "0x1.650ec0e7bfcadp-5"
+  ],
+  "206Pb/238U_2e": [
+   "0x1.5bb85191a69b7p-9",
+   "0x1.627762b334e05p-9",
+   "0x1.4f1773559a5eap-9",
+   "0x1.4a8aefdc813fep-9",
+   "0x1.6061df6ce99b0p-9"
+  ],
+  "238U/206Pb_2e": [
+   "0x1.40a80e1600f04p-2",
+   "0x1.47058ffa1a3fep-2",
+   "0x1.3eacec8bde0d1p-2",
+   "0x1.41a4270615a67p-2",
+   "0x1.478fd9559ebfdp-2"
+  ],
+  "207Pb/206Pb_2e": [
+   "0x1.6a692f03c2cbep-9",
+   "0x1.76d1bee1224ecp-9",
+   "0x1.7b39194420059p-9",
+   "0x1.78d5296d95d3dp-9",
+   "0x1.afee6d71422c9p-9"
+  ],
+  "208Pb/232Th_2e": [
+   "0x1.05ed451b54558p-11",
+   "0x1.a8506c094a4bcp-12",
+   "0x1.e4bf522743dc6p-12",
+   "0x1.b3d638186e1b4p-12",
+   "0x1.56d6c970b8409p-11"
+  ],
+  "206Pb/204Pb": [
+   "nan",
+   "nan",
+   "nan",
+   "nan",
+   "nan"
+  ],
+  "206Pb/204Pb_2e": [
+   "nan",
+   "nan",
+   "nan",
+   "nan",
+   "nan"
+  ],
+  "206Pb/208Pb": [
+   "0x1.a4a85ca236c84p+0",
+   "0x1.a5bde001e088ep+0",
+   "0x1.a1888eacf96d3p+0",
+   "0x1.98fb5aebcc5a9p+0",
+   "0x1.9db1f92760f3ap+0"
+  ],
+  "206Pb/208Pb_2e": [
+   "0x1.9125801ed7171p-6",
+   "0x1.cde4815d7bf2cp-6",
+   "0x1.7653e8df312f8p-6",
+   "0x1.5d745462e230ep-6",
+   "0x1.37f2ff8af1773p-5"
+  ],
+  "206Pb/238U_session_correction_1s": [
+   "0x1.ad8582cebe8dfp-7",
+   "0x1.ad8582cebe8dfp-7",
+   "0x1.ad8582cebe8dfp-7",
+   "0x1.ad8582cebe8dfp-7",
+   "0x1.ad8582cebe8dfp-7"
+  ],
+  "206Pb/238U_2e_no_calibration": [
+   "0x1.2299341629e54p-10",
+   "0x1.41d378dffe078p-10",
+   "0x1.f23f351584f90p-11",
+   "0x1.e4ab90b85b621p-11",
+   "0x1.3d4cf8a666558p-10"
+  ],
+  "206Pb/238U_2e_no_calibration%": [
+   "0x1.34523efce677ep+0",
+   "0x1.55875052a9be7p+0",
+   "0x1.0c6b18b49fd21p+0",
+   "0x1.081d7d238cf01p+0",
+   "0x1.51ffcafe64448p+0"
+  ],
+  "206Pb/238U_2e_with_calibration": [
+   "0x1.5bb85191a69b7p-9",
+   "0x1.627762b334e05p-9",
+   "0x1.4f1773559a5eap-9",
+   "0x1.4a8aefdc813fep-9",
+   "0x1.6061df6ce99b0p-9"
+  ],
+  "206Pb/238U_2e_with_calibration%": [
+   "0x1.70ed2f97ca524p+1",
+   "0x1.782ac8c9a4719p+1",
+   "0x1.690b79de2a59fp+1",
+   "0x1.68402578a291dp+1",
+   "0x1.775e8c01c1c01p+1"
+  ],
+  "207Pb/206Pb_session_correction_1s": [
+   "0x1.5ea7e0650bdcdp-6",
+   "0x1.5ea7e0650bdcdp-6",
+   "0x1.5ea7e0650bdcdp-6",
+   "0x1.5ea7e0650bdcdp-6",
+   "0x1.5ea7e0650bdcdp-6"
+  ],
+  "207Pb/206Pb_2e_no_calibration": [
+   "0x1.4babf924060d7p-10",
+   "0x1.692ebd6b8c1e8p-10",
+   "0x1.56631fb8afdefp-10",
+   "0x1.5b9267aede31bp-10",
+   "0x1.14ac9ee229916p-9"
+  ],
+  "207Pb/206Pb_2e_no_calibration%": [
+   "0x1.1a4a746fef5c2p+1",
+   "0x1.2d9a2d4268008p+1",
+   "0x1.1582cf9189088p+1",
+   "0x1.1d18bb3ee0937p+1",
+   "0x1.c98da29ff6e1dp+1"
+  ],
+  "207Pb/206Pb_2e_with_calibration": [
+   "0x1.6a692f03c2cbep-9",
+   "0x1.76d1bee1224ecp-9",
+   "0x1.7b39194420059p-9",
+   "0x1.78d5296d95d3dp-9",
+   "0x1.afee6d71422c9p-9"
+  ],
+  "207Pb/206Pb_2e_with_calibration%": [
+   "0x1.34740ef0fc606p+2",
+   "0x1.38fd4f429436dp+2",
+   "0x1.335df98d39fd1p+2",
+   "0x1.35190a857bd9dp+2",
+   "0x1.6527db7385fe4p+2"
+  ],
+  "208Pb/232Th_session_correction_1s": [
+   "0x1.2f332b8dd73d7p-8",
+   "0x1.2f332b8dd73d7p-8",
+   "0x1.2f332b8dd73d7p-8",
+   "0x1.2f332b8dd73d7p-8",
+   "0x1.2f332b8dd73d7p-8"
+  ],
+  "208Pb/232Th_2e_no_calibration": [
+   "0x1.bdf6b5ba73a03p-12",
+   "0x1.45841f2ada90ap-12",
+   "0x1.910efbec4220ap-12",
+   "0x1.53384bb7977c5p-12",
+   "0x1.3a30ca13bf799p-11"
+  ],
+  "208Pb/232Th_2e_no_calibration%": [
+   "0x1.80620b46e32cbp+0",
+   "0x1.1b503d7332f1ap+0",
+   "0x1.5cf18a09591a2p+0",
+   "0x1.25a7dba78e860p+0",
+   "0x1.0f40259fdda51p+1"
+  ],
+  "208Pb/232Th_2e_with_calibration": [
+   "0x1.05ed451b54558p-11",
+   "0x1.a8506c094a4bcp-12",
+   "0x1.e4bf522743dc6p-12",
+   "0x1.b3d638186e1b4p-12",
+   "0x1.56d6c970b8409p-11"
+  ],
+  "208Pb/232Th_2e_with_calibration%": [
+   "0x1.c3847d8999342p+0",
+   "0x1.714d6eb11f330p+0",
+   "0x1.a5c1eb43dffb9p+0",
+   "0x1.794b81bc08465p+0",
+   "0x1.27fbd11957db4p+1"
+  ],
+  "207Pb/235U_2e_no_calibration": [
+   "0x1.a8b28acbadd4fp-7",
+   "0x1.27ea825df358ep-6",
+   "0x1.c7b178d41fd96p-7",
+   "0x1.03f82d9ae6f99p-6",
+   "0x1.6cd2a50e462e6p-6"
+  ],
+  "207Pb/235U_2e_no_calibration%": [
+   "0x1.c7ec730051594p+0",
+   "0x1.37be1a2702d1cp+1",
+   "0x1.d917e42eadd07p+0",
+   "0x1.1449869cc3d0bp+1",
+   "0x1.7e048a0079509p+1"
+  ],
+  "207Pb/235U_2e_with_calibration": [
+   "0x1.3dab2f3cdc6a2p-5",
+   "0x1.53147b4151bf1p-5",
+   "0x1.49e341bd16bf1p-5",
+   "0x1.492e6d46b13ffp-5",
+   "0x1.650ec0e7bfcadp-5"
+  ],
+  "207Pb/235U_2e_with_calibration%": [
+   "0x1.55068879858ffp+2",
+   "0x1.65370fe96bbe3p+2",
+   "0x1.567bec141a366p+2",
+   "0x1.5dd7e9ea44257p+2",
+   "0x1.75e2f44594cc9p+2"
+  ],
+  "238U/206Pb_2e_no_calibration": [
+   "0x1.0bfb13c3991cap-3",
+   "0x1.28e89b6dd4e08p-3",
+   "0x1.d9d67b119a8f6p-4",
+   "0x1.d79e37245cc56p-4",
+   "0x1.26f386c18d324p-3"
+  ],
+  "238U/206Pb_2e_no_calibration%": [
+   "0x1.34523efce677dp+0",
+   "0x1.55875052a9be8p+0",
+   "0x1.0c6b18b49fd21p+0",
+   "0x1.081d7d238cf01p+0",
+   "0x1.51ffcafe64448p+0"
+  ],
+  "238U/206Pb_2e_with_calibration": [
+   "0x1.40a80e1600f04p-2",
+   "0x1.47058ffa1a3fep-2",
+   "0x1.3eacec8bde0d1p-2",
+   "0x1.41a4270615a67p-2",
+   "0x1.478fd9559ebfdp-2"
+  ],
+  "238U/206Pb_2e_with_calibration%": [
+   "0x1.70ed2f97ca522p+1",
+   "0x1.782ac8c9a4719p+1",
+   "0x1.690b79de2a5a0p+1",
+   "0x1.68402578a291dp+1",
+   "0x1.775e8c01c1bffp+1"
+  ],
+  "207Pb/235U_age_2e_no_calibration": [
+   "0x1.e77bfba50d60cp+2",
+   "0x1.50f6b7800dfcep+3",
+   "0x1.01d58e607108dp+3",
+   "0x1.2922de5d4ec63p+3",
+   "0x1.9e5bd55ea07f3p+3"
+  ],
+  "207Pb/235U_age_2e_no_calibration%": [
+   "0x1.5f324077d1c26p+0",
+   "0x1.de87a7c5c1e81p+0",
+   "0x1.6a12e3431ae30p+0",
+   "0x1.a8d2e445252e9p+0",
+   "0x1.24dbcf82c7ae2p+1"
+  ],
+  "207Pb/235U_age_2e_with_calibration": [
+   "0x1.6ca1edf113ddfp+4",
+   "0x1.821d796fbbca4p+4",
+   "0x1.754e23f0c26bbp+4",
+   "0x1.783e38e755f02p+4",
+   "0x1.958a0668a2e74p+4"
+  ],
+  "207Pb/235U_age_2e_with_calibration%": [
+   "0x1.06b0d202e7378p+2",
+   "0x1.122a5bc3cb790p+2",
+   "0x1.061d3f7f431e2p+2",
+   "0x1.0cf66777cb94ep+2",
+   "0x1.1ea00bf32bf2ap+2"
+  ],
+  "206Pb/238U_age_2e_no_calibration": [
+   "0x1.a2ce168b071c0p+2",
+   "0x1.cfd17b409ba6bp+2",
+   "0x1.677ebaab92d17p+2",
+   "0x1.5e07e125bd9f3p+2",
+   "0x1.c971025306cf1p+2"
+  ],
+  "206Pb/238U_age_2e_no_calibration%": [
+   "0x1.27231f1c4c843p+0",
+   "0x1.46ed71072978dp+0",
+   "0x1.011a8f8aa3690p+0",
+   "0x1.fa334baa68872p-1",
+   "0x1.439980d8525cdp+0"
+  ],
+  "206Pb/238U_age_2e_with_calibration": [
+   "0x1.f520a5a6f1a70p+3",
+   "0x1.fedc1724e8b86p+3",
+   "0x1.e38ced21c3885p+3",
+   "0x1.dd7048737ff30p+3",
+   "0x1.fc04771c6d244p+3"
+  ],
+  "206Pb/238U_age_2e_with_calibration%": [
+   "0x1.6126a11d2a04dp+1",
+   "0x1.6815cf20d9bbbp+1",
+   "0x1.59d365768f798p+1",
+   "0x1.5939e91020e20p+1",
+   "0x1.6760b0d856169p+1"
+  ],
+  "208Pb/232Th_age_2e_no_calibration": [
+   "0x1.0b817d7a19824p+3",
+   "0x1.869e2f78d6f5dp+2",
+   "0x1.e143988e8e91dp+2",
+   "0x1.9700a2b8e7e04p+2",
+   "0x1.78f196c7a499dp+3"
+  ],
+  "208Pb/232Th_age_2e_no_calibration%": [
+   "0x1.7b107c84679ecp+0",
+   "0x1.176e321edc6cdp+0",
+   "0x1.5828d11bf483ap+0",
+   "0x1.219c17d0383a9p+0",
+   "0x1.0b80dd92c480fp+1"
+  ],
+  "208Pb/232Th_age_2e_with_calibration": [
+   "0x1.3a3a2699af8b0p+3",
+   "0x1.fd2cd6177f503p+2",
+   "0x1.22d83c1530b34p+3",
+   "0x1.05766ee8b09c2p+3",
+   "0x1.9b5066ec62aadp+3"
+  ],
+  "208Pb/232Th_age_2e_with_calibration%": [
+   "0x1.bd45211d8b049p+0",
+   "0x1.6c3daf0acbfe6p+0",
+   "0x1.9ff9a24f49be6p+0",
+   "0x1.7418bbfdf20acp+0",
+   "0x1.23e51102494ddp+1"
+  ],
+  "207Pb/206Pb_age": [
+   "0x1.f8c78fc89a6a1p+8",
+   "0x1.114a82681fba3p+9",
+   "0x1.31ac49dcfbf24p+9",
+   "0x1.24beeef6ad9f3p+9",
+   "0x1.1bffb203f7459p+9"
+  ],
+  "207Pb/206Pb_age_2e": [
+   "0x1.a82e6b85d45efp+6",
+   "0x1.ab5cf727942adp+6",
+   "0x1.9f21f732cbc11p+6",
+   "0x1.a348c4dbc1926p+6",
+   "0x1.e5e775995a2d4p+6"
+  ],
+  "207Pb/206Pb_age_2e%": [
+   "0x1.5021c798bb292p+4",
+   "0x1.38c0cc76d0a40p+4",
+   "0x1.0f9e6a068decdp+4",
+   "0x1.1e7307ebb2f49p+4",
+   "0x1.562ffc7f365afp+4"
+  ],
+  "207Pb/206Pb_age_2e_no_calibration": [
+   "0x1.8433f4db3f1c2p+5",
+   "0x1.9bd0933d12ebep+5",
+   "0x1.76cf0a9f3ac72p+5",
+   "0x1.82ba2698125f7p+5",
+   "0x1.373f244b8480fp+6"
+  ],
+  "207Pb/206Pb_age_2e_no_calibration%": [
+   "0x1.339f2d3eb2210p+3",
+   "0x1.2d5fde0d6073fp+3",
+   "0x1.ea785fdba4547p+2",
+   "0x1.0834eead78afap+3",
+   "0x1.b6609d129b577p+3"
+  ],
+  "207Pb/206Pb_age_2e_with_calibration": [
+   "0x1.a82e6b85d45efp+6",
+   "0x1.ab5cf727942adp+6",
+   "0x1.9f21f732cbc11p+6",
+   "0x1.a348c4dbc1926p+6",
+   "0x1.e5e775995a2d4p+6"
+  ],
+  "207Pb/206Pb_age_2e_with_calibration%": [
+   "0x1.5021c798bb292p+4",
+   "0x1.38c0cc76d0a40p+4",
+   "0x1.0f9e6a068decdp+4",
+   "0x1.1e7307ebb2f49p+4",
+   "0x1.562ffc7f365afp+4"
+  ],
+  "err_corr_no_calibration": [
+   "-0x1.cd1676ad7944fp-5",
+   "0x1.54473924c3d8ep-2",
+   "-0x1.88fce53e60f67p-5",
+   "0x1.5ea55b7389a8cp-3",
+   "-0x1.146e233c4b074p-2"
+  ],
+  "err_corr_with_calibration": [
+   "-0x1.01960b44f2f36p-7",
+   "0x1.0d9ddbf759726p-4",
+   "-0x1.939626a2f535dp-8",
+   "0x1.960b9e2a29b96p-6",
+   "-0x1.fca583c270a4fp-5"
+  ],
+  "tw_rho_no_calibration": [
+   "0x1.2b2cf018359e0p-1",
+   "0x1.d3a7a9e8c93e8p-3",
+   "0x1.0d527da59e5e7p-1",
+   "0x1.2f30550ea63a9p-2",
+   "0x1.31eb03ffb668ap-1"
+  ],
+  "tw_rho_with_calibration": [
+   "0x1.c9a4a79e341e4p-4",
+   "0x1.9924f38903038p-5",
+   "0x1.698e7128f6e3dp-4",
+   "0x1.9a0aa8cc33c8bp-5",
+   "0x1.60e53b09bea2fp-3"
+  ]
+ },
+ "depth_sha256": "d41d519ad60e9ffb951103010f41c9f77708efcbe796160516dc60c7dc60a679"
+}

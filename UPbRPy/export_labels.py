@@ -95,6 +95,8 @@ def uncertainty_export_name(column, *, context="spot", attrs=None):
             budget = branch.get(mode, "incl_session") + "_" + _selected_terms(attrs)
             if not mode:
                 budget += "_legacy"
+        elif suffix in {"_calibration_fit", "_session_fit", "_downhole_fit"}:
+            budget = suffix[1:]
         elif suffix in {"_decay_constants", "_u238_u235", "_decay_and_u238_u235", "_long_term_reproducibility"}:
             budget = {"_decay_constants": "decay", "_u238_u235": "u_ratio",
                       "_decay_and_u238_u235": "decay_u_ratio",
@@ -188,7 +190,8 @@ def restore_uncertainty_names(frame, *, context="spot"):
             if budget == "internal" and (base in {"206Pb/204Pb", "206Pb/208Pb", "204Pb"} or (context == "depth" and _raw_depth_quantity(base))):
                 suffix = ""
         else:
-            suffix = {"incl_session": "_with_calibration", "decay_only": "_decay_constants",
+            suffix = {"calibration_fit": "_calibration_fit", "session_fit": "_session_fit",
+                      "downhole_fit": "_downhole_fit", "incl_session": "_with_calibration", "decay_only": "_decay_constants",
                       "u_ratio_only": "_u238_u235", "decay_u_ratio_only": "_decay_and_u238_u235",
                       "long_term_only": "_long_term_reproducibility"}.get(budget)
             if suffix is None:

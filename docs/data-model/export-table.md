@@ -426,3 +426,27 @@ selected. Stage opt-in and axis choices are saved only with project export
 settings and never in this global preference; a new session starts
 coordinate-free. Exclusions for currently unavailable fields remain remembered.
 No-laser sessions add no laser group, columns or footnote.
+
+## Calibration-fit uncertainty
+
+`uncertainty.propagate_calibration_fit` defaults to **true**, including for old
+projects. Studio's **Propagate calibration-fit uncertainty** switch is beside
+the decay, U-ratio and long-term controls. Disable it to reproduce 0.1.17 values;
+projects and export metadata/README record the choice.
+
+The session-inclusive 1s budget is
+`sqrt(internal² + (R*sF/F)² + fit²)`. Whole-primary-spot deletion jointly refits
+C(t) and F with the selected models, aggregation, rejection and weights.
+Population scatter describes a spot about the calibration; fit SE describes the
+calibration mean: prediction variance = scatter² + fit-SE². Internal errors and
+sF are unchanged. Dates, selected totals and full systematics inherit the term
+once through the session branch.
+
+`R_2s_abs_calibration_fit` and `_2s_pct_calibration_fit` expose the joint term;
+depth uses `R_fractionation_corrected`. `session_fit` (fixed C) and `downhole_fit`
+(joint minus fixed-C replicate predictions with F refitted) are diagnostics,
+not extra budget terms. Their covariance prevents adding their variances.
+Fewer than three primaries or failed refits produce NaN, a fallback flag and a
+warning; the old budget is retained. Primary counts/status are in the manifest.
+
+See the [method and complete header contract](../uncertainty_and_publication_exports.md#calibration-fit-uncertainty).

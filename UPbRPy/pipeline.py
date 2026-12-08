@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 PIPELINE_FORMAT_VERSION = 2
 # Bump whenever a saved setting is added to or changes meaning in
 # PipelineConfig or any nested settings dataclass, including option dictionaries.
-SETTINGS_SCHEMA_VERSION = 2
+SETTINGS_SCHEMA_VERSION = 3
 
 
 class NewerFileError(ValueError):
@@ -742,6 +742,7 @@ class ReductionPipeline:
         self.build_diagnostic_plots = bool(build_diagnostic_plots)
         self.origin = None if origin is None else dict(origin)
         self.notices: list[ReductionNotice] = []
+        self._calibration_fit_cache: dict[str, dict] = {}
         self.cache = PipelineCache()
         self.cache.set(
             PipelineStage.IMPORT,
@@ -1191,6 +1192,9 @@ class ReductionPipeline:
             "fit_method": callable_reference(config.session.method),
             "fit_options": {"degree": degree, **options},
         }
+        if config.uncertainty.propagate_calibration_fit:
+            from .calibration_fit import calibration_fit_components
+            result['calibration_fit'] = calibration_fit_components(self, downhole)
         return self.cache.set(PipelineStage.SESSION, result)
 
     def run_spot_means(self) -> pd.DataFrame:
@@ -1206,6 +1210,7 @@ class ReductionPipeline:
             session["plateau_corrected"],
             session["correction_results"],
             ratio_aggregation=self.config.ratio_aggregation,
+            **({'calibration_fit': session['calibration_fit']['spot']} if 'calibration_fit' in session else {}),
         )
         if self.config.concentration_standards:
             concentration = self.run_concentration()[
@@ -1226,6 +1231,8 @@ class ReductionPipeline:
                 result["Th/U"] = result["Th"] / result["U"]
         else:
             result = ratio_means
+        result.attrs['calibration_fit'] = session.get('calibration_fit', {}).get('metadata', {})
+        result.attrs['uncertainty_settings'] = self.config.uncertainty.to_dict()
         return self.cache.set(PipelineStage.SPOT_MEANS, result)
 
     def run_depth_profile(self) -> pd.DataFrame:
@@ -1253,6 +1260,7 @@ class ReductionPipeline:
         ratio_profile = calc_depth_profile(
             session["signal_corrected"],
             session["correction_results"],
+            **({'calibration_fit': session['calibration_fit']['depth']} if 'calibration_fit' in session else {}),
         )
         if self.config.concentration_standards:
             concentration_result = self.run_concentration()
@@ -1310,6 +1318,8 @@ class ReductionPipeline:
                 primary_reference_relative_1s={
                     k: v["relative_ratio_1s"] for k, v in primary_reference_terms(self).items()},
             )
+        result.attrs['calibration_fit'] = session.get('calibration_fit', {}).get('metadata', {})
+        result.attrs['uncertainty_settings'] = self.config.uncertainty.to_dict()
         return self.cache.set(PipelineStage.DEPTH_PROFILE, result)
 
     def run_finalize(self) -> FinalizedReduction:
@@ -1407,6 +1417,10 @@ class ReductionPipeline:
                     record["sha256"] = sha256_file(path)
             files.append(record)
         metadata_record = dict(metadata or {})
+        session = self.cache.get(PipelineStage.SESSION)
+        metadata_record['propagate_calibration_fit'] = self.config.uncertainty.propagate_calibration_fit
+        metadata_record['calibration_fit'] = (session.get('calibration_fit', {}).get('metadata', {})
+                                            if isinstance(session, dict) else {})
         if "qtegra" in self.experiment.attrs:
             metadata_record.setdefault("qtegra", self.experiment.attrs["qtegra"])
         if self.origin and "origin" not in metadata_record:

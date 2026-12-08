@@ -23,8 +23,9 @@ from .age import calc_76_date, radiogenic_76_derivative
 class UncertaintySettings:
     """User-selectable systematic uncertainty components.
 
-    Baseline uncertainty is propagated by the raw-ratio calculation and is on
-    by default. Decay constants, the natural ``238U/235U`` ratio, and external
+    Joint calibration-fit and baseline uncertainty are on by default.
+    Baseline uncertainty is propagated by the raw-ratio calculation. Decay
+    constants, the natural ``238U/235U`` ratio, and external
     reproducibility remain explicit opt-in reporting components so analytical
     and systematic branches are never silently mixed.
     """
@@ -39,6 +40,7 @@ class UncertaintySettings:
     lambda_235_1s: float = sigma_235
     lambda_238_1s: float = sigma_238
     lambda_232_1s: float = sigma_232
+    propagate_calibration_fit: bool = True
 
     def __post_init__(self):
         """Validate modes and non-negative one-sigma inputs."""

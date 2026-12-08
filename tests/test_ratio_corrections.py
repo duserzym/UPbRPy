@@ -452,7 +452,7 @@ def test_downhole_metadata_evaluates_interpolated_covariance():
     np.testing.assert_equal(evaluated["is_extrapolated"], [False, True])
 
 
-def test_apply_downhole_correction_does_not_propagate_model_uncertainty():
+def test_apply_downhole_correction_defers_uncertainty_to_joint_session_jackknife():
     time_grid = np.array([0.0, 1.0, 2.0])
     stacked_fractionations = np.array([
         [1.00, 1.10, 1.20],
@@ -533,7 +533,7 @@ def test_downhole_corrected_covariance_includes_shared_curve_terms():
     assert propagated["covariance"][0, 1] != 0
 
 
-def test_apply_downhole_correction_does_not_attach_covariance_metadata():
+def test_apply_downhole_correction_keeps_joint_jackknife_out_of_cycle_attrs():
     time_grid = np.array([0.0, 1.0, 2.0])
     stacked_fractionations = np.array([
         [1.00, 1.10, 1.20],

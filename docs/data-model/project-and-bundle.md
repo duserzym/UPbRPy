@@ -49,7 +49,9 @@ a file load. Bump `SETTINGS_SCHEMA_VERSION` whenever a saved setting is added
 or changes meaning in `PipelineConfig` or its nested settings dataclasses.
 Schema 2 adds measured common-Pb snapshots in `common_pb_options`, including
 the selected revisions, covariance and combination settings. Schema 1 files
-remain readable; older Studio versions refuse schema 2 saves.
+remain readable; older Studio versions refuse newer settings schemas. Schema 3
+adds the default-on `uncertainty.propagate_calibration_fit` switch; software
+and project-format versions are unchanged.
 
 ### Standalone laser log
 
@@ -195,7 +197,7 @@ entry for the current project.
 | format | Required | String | `UPbRPy reduction project` | Exact marker; otherwise rejected |
 | format_version | Required | Integer, converted with `int` | `2` | Supported version 1 or 2 |
 | saved_by | Optional | Object | `{"app": "UPbRPy Studio", "version": "0.1.4", "commit": null}` | Saving application and source revision; absent in older files |
-| pipeline.settings_schema | Optional | Integer | `2` | Saved settings revision; newer revisions refuse opening |
+| pipeline.settings_schema | Optional | Integer | `3` | Saved settings revision; newer revisions refuse opening |
 | saved_utc | Optional on read | ISO datetime string | `2026-11-05T12:00:00+00:00` | Writer time; not validated on read |
 | paths | Required | Object | See children | Dependency paths; missing/non-object rejected |
 | paths.source_directory | Required to reopen | Path record or string | `{"relative": "raw", "absolute": "/data/session/raw"}` | Source folder or CSV despite the key name; missing/unresolvable fails on restore |
@@ -304,6 +306,7 @@ uncomputed, including when full selection was needed to recover missing fields.
 
 | Key within uncertainty | Type / unit | Default | Meaning |
 | --- | --- | --- | --- |
+| propagate_calibration_fit | Bool | `true` | Joint whole-primary downhole/session fit uncertainty; old projects default ON |
 | propagate_baseline | Bool | `true` | Include baseline uncertainty in raw ratios |
 | propagate_decay_constants | Bool | `false` | Include decay-constant uncertainty |
 | propagate_u238_u235 | Bool | `false` | Include natural U ratio uncertainty |
@@ -573,7 +576,7 @@ may be null. `hash_inputs=True` is the bundle default, while the standalone
 | format_version | Integer, `2` | Pipeline manifest format |
 | created_utc | ISO string | Manifest creation time |
 | upbrpy_version | String | Installed package version or implementation fallback |
-| settings_schema | Integer | Saved settings revision, currently `2`; newer revisions refuse replay |
+| settings_schema | Integer | Saved settings revision, currently `3`; newer revisions refuse replay |
 | python_version | String | Runtime version |
 | platform | String | Runtime platform description |
 | source_directory | String/null | Input source path, possibly a CSV |
@@ -604,3 +607,27 @@ order with CRLF normalized to LF. Raw input hashes use original bytes.
 The reduction manifest does not contain the full `experiment.attrs["qtegra"]`
 record. Hashes document identity; replay still needs the external inputs
 and a compatible runtime.
+
+## Calibration-fit uncertainty
+
+`uncertainty.propagate_calibration_fit` defaults to **true**, including for old
+projects. Studio's **Propagate calibration-fit uncertainty** switch is beside
+the decay, U-ratio and long-term controls. Disable it to reproduce 0.1.17 values;
+projects and export metadata/README record the choice.
+
+The session-inclusive 1s budget is
+`sqrt(internal² + (R*sF/F)² + fit²)`. Whole-primary-spot deletion jointly refits
+C(t) and F with the selected models, aggregation, rejection and weights.
+Population scatter describes a spot about the calibration; fit SE describes the
+calibration mean: prediction variance = scatter² + fit-SE². Internal errors and
+sF are unchanged. Dates, selected totals and full systematics inherit the term
+once through the session branch.
+
+`R_2s_abs_calibration_fit` and `_2s_pct_calibration_fit` expose the joint term;
+depth uses `R_fractionation_corrected`. `session_fit` (fixed C) and `downhole_fit`
+(joint minus fixed-C replicate predictions with F refitted) are diagnostics,
+not extra budget terms. Their covariance prevents adding their variances.
+Fewer than three primaries or failed refits produce NaN, a fallback flag and a
+warning; the old budget is retained. Primary counts/status are in the manifest.
+
+See the [method and complete header contract](../uncertainty_and_publication_exports.md#calibration-fit-uncertainty).

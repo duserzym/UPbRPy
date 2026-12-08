@@ -67,7 +67,7 @@ def test_si_matches_pre_refactor_content(tmp_path):
     # the builder. Ignore the export date and environment-dependent software line.
     golden = [
         ("A1:F27", "fcc90ac84591359008b0171e3e69db0702db115ef2e9c1f63b9a5eafcd13ac1e"),
-        ("A1:H80", "f7a2052d4179fdd21b16a971503e7853abc8f6f29c91d9d73492b96c3a02db44"),
+        ("A1:H81", "fe480158e994a2f559fb727ef43294da305ece7f85f82b67ba6bd7063560ae5c"),
         ("A1:AR20", "362306e625a5db27125e62fce3264b00d6b613269dd5a6171a23d8f0b45faecd"),
         ("A1:AR23", "1ec558f290c00c41e02c582c3823f6a5dbc733cfcff16479fc281a68e3c6653f"),
         ("A1:N16", "bc34fd349799826e36e583c6cd6c50840d6d88aae01bcaf6165ba27bf3486ace"),

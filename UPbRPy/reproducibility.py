@@ -363,11 +363,17 @@ def write_reproducibility_notebook(
     return target
 
 
-def _bundle_with_guide(root, files, warnings, stem):
+def _bundle_with_guide(root, files, warnings, stem, pipeline):
     from .export_guide import export_folder_readme
 
     readme = root / "README.md"
-    readme.write_text(export_folder_readme(stem), encoding="utf-8")
+    value = pipeline.config.uncertainty.propagate_calibration_fit
+    text = export_folder_readme(stem) + f"\nSession setting: `propagate_calibration_fit = {str(value).lower()}`.\n"
+    session = pipeline.cache.get('session')
+    if isinstance(session, dict):
+        for ratio, record in session.get('calibration_fit', {}).get('metadata', {}).items():
+            text += f"- {ratio}: {record['status']}; fallback = {record['fallback']}.\n"
+    readme.write_text(text, encoding="utf-8")
     return ExportBundle(root, (*files, readme), tuple(warnings))
 
 
@@ -462,7 +468,7 @@ def export_reduction_bundle(
 
         files.extend(write_isochron_fits(isochron_fits, root, f"{stem}_isochron_fits"))
     if not include_audit_files:
-        return _bundle_with_guide(root, files, warnings, stem)
+        return _bundle_with_guide(root, files, warnings, stem, pipeline)
     depth_profile = (
         pipeline.run_depth_profile() if include_depth_profile else None
     )
@@ -538,7 +544,7 @@ def export_reduction_bundle(
         include_depth_concentrations=include_depth_concentrations,
     )
     files.append(notebook_path)
-    return _bundle_with_guide(root, files, warnings, stem)
+    return _bundle_with_guide(root, files, warnings, stem, pipeline)
 
 
 def write_export_project(pipeline, output_path, *, export_settings=None, **project_options):

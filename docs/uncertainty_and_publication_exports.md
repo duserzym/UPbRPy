@@ -30,7 +30,7 @@ or `pct` (percent of the quantity, including legacy discordance).
 | Historical exported suffix | New exported suffix | Budget |
 |---|---|---|
 | `_2e_no_calibration`, `_2e_no_calibration%` | `_2s_abs_internal`, `_2s_pct_internal` | Within-analysis precision and applicable common-Pb terms |
-| `_2e_with_calibration`, `_2e_with_calibration%` | `_2s_abs_incl_session`, `_2s_pct_incl_session` | Internal plus session residual scatter |
+| `_2e_with_calibration`, `_2e_with_calibration%` | `_2s_abs_incl_session`, `_2s_pct_incl_session` | Internal plus session residual scatter and enabled joint calibration-fit uncertainty |
 | Bare `_2e`, `_2e%` on calibrated spot ratios/dates and corrected cycles | `_2s_abs_incl_session_legacy`, `_2s_pct_incl_session_legacy` | Same session-inclusive budget; duplicate historical alias retained |
 | Bare `_2e` on `206Pb/238U_207Pb_corrected` and `206Pb/238U_208Pb_corrected` (spot and depth) | `_2s_abs_incl_session_legacy` | Session-inclusive common-Pb alias; distinct from explicit `_2s_abs_internal` and `_2s_abs_incl_session` branches |
 | Bare `_2e` on raw cycles or auxiliary 206Pb/204Pb and 206Pb/208Pb | `_2s_abs_internal` | Measurement/internal budget |
@@ -96,8 +96,8 @@ sweeps. The mass-204 path also propagates uncertainty in the baseline-derived
 
 The `_2e_no_calibration` branch contains analytical uncertainty. The
 `_2e_with_calibration` branch additionally contains the residual session
-calibration scatter. Downhole-fit uncertainty is treated as systematic and is
-not independently added to every sweep.
+calibration scatter and the enabled joint calibration-fit term. The joint
+whole-primary-spot refit is evaluated for each depth cycle and spot mean.
 
 ## Optional systematic date components
 
@@ -169,3 +169,44 @@ GUI result views. Legacy `*_age` field names remain only in the parallel audit
 data for notebook compatibility. Concordia graphics use true 2-sigma ellipse
 semiaxes; for a bivariate normal distribution this is about 86.5% joint
 coverage, not a 95% joint-confidence ellipse.
+
+## Calibration-fit uncertainty
+
+`uncertainty.propagate_calibration_fit` defaults to **true**, including when an
+older project has no saved key. Studio exposes **Propagate calibration-fit
+uncertainty** next to the decay, U-ratio and long-term switches. Disable it to
+reproduce Studio 0.1.17 numerical budgets. Projects, replay notebooks, export
+metadata/Methods and the folder README record the setting.
+
+The delete-one-group jackknife omits each whole primary-RM spot, refits both
+C(t) and session F using the selected models, aggregation, rejection and weights,
+and re-corrects the measured cycles. Spot replicates aggregate the corrected
+plateau; depth replicates retain each signal cycle. For N primary spots,
+`fit_1s² = (N−1)/N Σ(R_leave_j − mean(R_leave))²`. TW uses each ratio's own
+primary set; Pb/U also includes the independent Pb/Pb-primary contribution
+because it controls the projected target. Shared primary sets are deleted once.
+
+The session budget is `sqrt(internal_1s² + (R*sF/F)² + fit_1s²)`.
+`sF/F` is population scatter of a spot about the calibration; the jackknife
+estimates uncertainty of the calibration mean curve itself. Prediction variance
+is **scatter² + fit-SE²**. Neither internal precision nor the calculation of
+sF changes. Dates use the existing ratio-to-date mapping. Full systematic,
+selected total, preferred session dates and Horstwood session errors inherit the
+joint term once through that branch; the internal branch stays unchanged.
+
+Audit components use the portable grammar `<quantity>_2s_<abs|pct>_<budget>`:
+`calibration_fit` is the joint component included in the budget; `session_fit`
+is the jackknife with C(t) fixed; `downhole_fit` is the jackknife of the difference
+between joint and fixed-C(t) predictions, allowing F to refit in both. The latter
+two are diagnostic components and their variances **do not sum** to the joint
+variance: covariance can cancel or reinforce them. Depth quantities use
+`R_fractionation_corrected`, spot quantities use `R`. Absolute values are two
+sigma in ratio units; `pct` is relative percent. Engine suffixes are
+`_2e_calibration_fit`, `_2e_session_fit`, `_2e_downhole_fit` (and `%`).
+
+Fewer than three available primary spots, or a failed/nonfinite replicate,
+produces NaN components, a warning and a `_calibration_fit_fallback` flag.
+The reported budget then uses internal plus session scatter. Primary counts,
+status and fallback are in manifest metadata. No partial-replicate estimate is
+used. Cross-ratio calibration covariances and cross-spot covariance matrices
+are not exported; the diagnostic components are not extra budget terms.

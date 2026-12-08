@@ -1330,6 +1330,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                 self.session.age_transition_ma,
             ),
             "uncertainty": (
+                self.session.propagate_calibration_fit,
                 self.session.propagate_decay_constants,
                 self.session.propagate_u238_u235,
                 self.session.long_term_reproducibility_mode,
@@ -4064,6 +4065,17 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         )
         decision_layout.addRow(self.calibration_uncertainty_check)
 
+        self.calibration_fit_uncertainty_check = QtWidgets.QCheckBox("Propagate calibration-fit\nuncertainty")
+        self.calibration_fit_uncertainty_check.setObjectName("calibration_fit_uncertainty_check")
+        self.calibration_fit_uncertainty_check.setAccessibleName("Propagate calibration-fit uncertainty")
+        self.calibration_fit_uncertainty_check.setToolTip(
+            "Refit downhole and session calibration leaving out each primary spot. "
+            "Adds uncertainty of the fitted calibration; turn off to reproduce old exports."
+        )
+        self.calibration_fit_uncertainty_check.setChecked(self.session.propagate_calibration_fit)
+        self.calibration_fit_uncertainty_check.toggled.connect(self.on_systematic_uncertainty_changed)
+        decision_layout.addRow(self.calibration_fit_uncertainty_check)
+
         self.decay_uncertainty_check = QtWidgets.QCheckBox(
             "Propagate decay-constant\nuncertainty"
         )
@@ -4352,6 +4364,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             self.calibration_uncertainty_check.setChecked(
                 self.session.include_calibration_uncertainty
             )
+            self.calibration_fit_uncertainty_check.setChecked(self.session.propagate_calibration_fit)
             self.decay_uncertainty_check.setChecked(
                 self.session.propagate_decay_constants
             )
@@ -4987,11 +5000,12 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.invalidate_final_decisions()
         self._refresh_workflow_status()
 
-    @confirm_change('Systematic uncertainty', 'decay_uncertainty_check u_ratio_uncertainty_check long_term_mode_combo long_term_uncertainty_spin', 'session')
+    @confirm_change('Systematic uncertainty', 'calibration_fit_uncertainty_check decay_uncertainty_check u_ratio_uncertainty_check long_term_mode_combo long_term_uncertainty_spin', 'session')
     def on_systematic_uncertainty_changed(self, *_args) -> None:
         """Synchronize decay, U-isotope, and reproducibility choices."""
         if self._is_populating:
             return
+        self.session.propagate_calibration_fit = self.calibration_fit_uncertainty_check.isChecked()
         self.session.propagate_decay_constants = (
             self.decay_uncertainty_check.isChecked()
         )

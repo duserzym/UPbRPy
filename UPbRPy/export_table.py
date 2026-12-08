@@ -1080,7 +1080,12 @@ def build_footnotes(table: ExportTable, pipeline: ReductionPipeline) -> list[Foo
         + ("propagated baseline-mean uncertainty, " if uncertainty["propagate_baseline"] else "")
         + "within-analysis dispersion, and applicable common-Pb composition uncertainty. "
         + "The calibration-inclusive branch additionally includes session-calibration residual scatter. "
-        + "Downhole-fit uncertainty, fitted-coefficient covariance and cross-ratio session covariance are not propagated. "
+        + f"propagate_calibration_fit = {uncertainty.get('propagate_calibration_fit', True)}. "
+        + "When enabled, the joint whole-primary-spot downhole/session jackknife adds calibration-mean variance once; fewer than three primaries or a failed refit falls back to internal plus session scatter. "
+        + "Calibration-fit status: " + ("; ".join(
+            f"{ratio}: {record['status']} (primaries {record['primary_counts']})"
+            for ratio, record in manifest.get('metadata', {}).get('calibration_fit', {}).items()) or "not evaluated") + ". "
+        + "Session scatter describes a spot about the calibration; fit SE describes the calibration mean. Prediction variance = scatter squared + fit SE squared. Cross-ratio calibration covariance is not exported. "
         + "±2s-sys adds in quadrature to the calibration-inclusive 2s twice each 1s date-space term for the primary reference value, decay constants, "
         + "238U/235U (207Pb/235U and 207Pb/206Pb), and long-term reproducibility. "
         + "Primary reference-value terms in ratio space are " + "; ".join(reference_terms) + ". "

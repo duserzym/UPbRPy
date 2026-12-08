@@ -167,6 +167,7 @@ def test_bundle_origin_does_not_rewrite_newer_project(pipeline, tmp_path):
 
 
 def test_settings_schema_field_snapshot():
+    # Schema 3 adds the default-on joint calibration-fit switch.
     # Schema 2 also adds measured common-Pb snapshots inside common_pb_options;
     # dictionary keys are not represented by the dataclass field snapshot.
     snapshot = {
@@ -174,13 +175,13 @@ def test_settings_schema_field_snapshot():
         "FitSettings": "method options outlier_sigma",
         "ReductionDecision": "age_transition_ma common_pb_method include_calibration_uncertainty",
         "AutomaticFlagSettings": "flag_session_extrapolation maximum_discordance_percent maximum_primary_signal_rsd_percent maximum_ratio_rsd_percent maximum_relative_2e_percent maximum_u_mean_intercept_difference_percent minimum_204pb_detection_sigma minimum_radiogenic_206_fraction",
-        "UncertaintySettings": "lambda_232_1s lambda_235_1s lambda_238_1s long_term_reproducibility_mode long_term_reproducibility_relative_1s propagate_baseline propagate_decay_constants propagate_u238_u235 u238_u235 u238_u235_1s",
+        "UncertaintySettings": "lambda_232_1s lambda_235_1s lambda_238_1s long_term_reproducibility_mode long_term_reproducibility_relative_1s propagate_baseline propagate_calibration_fit propagate_decay_constants propagate_u238_u235 u238_u235 u238_u235_1s",
         "LinearDepthCalibration": "coefficient_covariance depth_per_pulse_um force_zero geometry_1s_um intercept_um pulse_range repetition_rate_1s_hz repetition_rate_hz residual_1s_um",
         "ExportSettings": "a_sio2 a_tio2 citation csv_full_precision discordance_definition discordance_threshold_percent excluded_columns excluded_sheets fluence_j_cm2 include_stage_coordinates laboratory laser_system operator optional_columns pressure_gpa repetition_rate_hz rutile_calibration spot_diameter_um table_title",
     }
     classes = (PipelineConfig, FitSettings, ReductionDecision, AutomaticFlagSettings,
                UncertaintySettings, LinearDepthCalibration, ExportSettings)
     actual = {cls.__name__: sorted(item.name for item in fields(cls)) for cls in classes}
-    assert SETTINGS_SCHEMA_VERSION == 2 and actual == {k: v.split() for k, v in snapshot.items()}, (
+    assert SETTINGS_SCHEMA_VERSION == 3 and actual == {k: v.split() for k, v in snapshot.items()}, (
         "Saved settings changed: bump SETTINGS_SCHEMA_VERSION and update this snapshot"
     )

@@ -1229,7 +1229,7 @@ def publication_table_notes(tables):
             "Analytical 2σ includes counting statistics, propagated baseline-mean "
             "uncertainty, within-analysis dispersion, and applicable common-Pb "
             "composition uncertainty. The calibration-inclusive branch additionally "
-            "includes session-calibration residual scatter."
+            "includes session-calibration residual scatter and enabled joint calibration-fit uncertainty."
         ),
         (
             "Selected-total date uncertainty adds the documented primary reference-value "
@@ -1246,10 +1246,10 @@ def publication_table_notes(tables):
             "measurements across many sessions."
         ),
         (
-            "Downhole-fit uncertainty is treated as a systematic alignment/correction "
-            "model and is not propagated sweep by sweep. Session residual scatter is "
-            "propagated; fitted-coefficient covariance and cross-ratio session "
-            "covariance are not propagated."
+            "Enabled calibration-fit uncertainty uses a whole-primary-spot joint downhole/session "
+            "jackknife for spot means and depth cycles. Fewer than three primaries or failed "
+            "refits yield NaN components and the previous budget. Cross-ratio calibration "
+            "covariance is not exported."
         ),
         (
             "err_corr is the propagated correlation coefficient for the "
@@ -1505,14 +1505,14 @@ def build_publication_tables(
                 "setting": "uncertainty.with_calibration",
                 "value": (
                     "analytical uncertainty plus session-calibration "
-                    "residual scatter"
+                    "residual scatter and enabled joint calibration-fit uncertainty"
                 ),
             },
             {
                 "setting": "covariance_policy",
                 "value": (
-                    "no downhole/session coefficient or cross-ratio "
-                    "covariance propagated"
+                    "whole-primary jackknife includes downhole/session covariance within each ratio; "
+                    "cross-ratio calibration covariance is not exported"
                 ),
             },
         ]
@@ -1849,7 +1849,7 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                 ):
                     comment = (
                         "Absolute 2SE uncertainty including session calibration "
-                        "residual scatter."
+                        "residual scatter and enabled joint calibration-fit uncertainty."
                     )
                 elif "2σ selected total" in column_text:
                     comment = (
