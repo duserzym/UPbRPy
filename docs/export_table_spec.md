@@ -396,3 +396,34 @@ one note containing session-labelled sentences. Global provenance and method
 notes are replaced by a cross-reference to S1. Isotope masses and heading
 markers are superscript; numerical cells retain full precision. Concentration
 and later columns have an expanded Excel outline group.
+
+
+## Portable header compatibility and selected totals
+
+Writer headings now state sigma, absolute/percent units, and budget. The
+formatted analytical headings say `±2s abs internal` (or `% internal`);
+`±2s-sys abs full systematic` retains the full budget defined in section 2.4.
+These are header changes only: formatted values and full systematic totals
+are unchanged. SI sample/standard tables use the same headings; reference
+and QC headings distinguish internal weighted means from accepted reference
+uncertainty. Sample-summary CSV uses `preferred_date_2s_abs_internal` and
+`preferred_date_2s_abs_full_systematic`.
+
+Machine audit/publication headers use `2s_abs_internal`,
+`2s_abs_incl_session`, and `2s_pct_...`; duplicated legacy aliases end in
+`_legacy`. Preferred and selected-total headers enumerate selected reference,
+decay, U-isotope and long-term terms. See the complete
+[portable naming and migration table](uncertainty_and_publication_exports.md#portable-uncertainty-headers).
+Engine column keys and saved presets remain unchanged; old projects and
+exports remain readable.
+
+Engine selected totals now include the same documented primary reference
+value as formatted full totals, using the shared
+`UPbRPy.uncertainty.primary_reference_terms(pipeline)`. Both map the relative
+ratio term through `relative_ratio_date_component`. Only enabled physical
+and long-term components enter selected totals. Full totals always include
+physical components, so equality requires matching budgets. No primary
+reference uncertainty is invented when the active archive lacks matching
+library documentation. Selected totals and preferred errors change in audit,
+Horstwood, publication and optional systematic depth outputs; analytical and
+session-only branches do not change.

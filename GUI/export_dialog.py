@@ -8,8 +8,10 @@ from pathlib import Path
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from GUI.flow_layout import FlowLayout
-from GUI.theme import active_theme
+from GUI.theme import active_theme, control_icon_path
+from GUI.widgets import StyledComboBox
 from UPbRPy.export_citations import group_info, reference
+from UPbRPy.export_guide import EXPORT_FORMAT_HINTS, export_guide_html
 from UPbRPy.export_table import (
     ExportColumn, ExportSettings, ExportTable, RICH_SHEETS, export_column_preset, export_table_preview,
     update_export_settings, LASER_METADATA_COLUMNS, laser_metadata_source,
@@ -263,17 +265,19 @@ class _GroupCard(QtWidgets.QFrame):
         info = None if workbook_sheets else group_info(group)
         section = "core" if workbook_sheets else info.section
         title = group if workbook_sheets else info.title
+        self.title = title
         self.choice_noun = "sheets" if workbook_sheets else "columns"
         self.expand_button = None
+        self._expand_icon_theme = None
         if section == "core" or len(columns) > 12:
             self.expand_button = QtWidgets.QToolButton()
-            self.expand_button.setText("▸")
-            self.expand_button.setToolTip(f"Show {self.choice_noun}")
-            self.expand_button.setAccessibleName(f"Show {self.choice_noun} in {title}")
+            self.expand_button.setProperty("expandChevron", True)
+            self.expand_button.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
+            self.expand_button.setIconSize(QtCore.QSize(14, 14))
             self.expand_button.setCheckable(True)
             self.expand_button.setAutoRaise(True)
-            self.expand_button.setFixedSize(18, 18)
-            self.expand_button.setStyleSheet("QToolButton { border: none; padding: 0; }")
+            self.expand_button.setFixedSize(24, 24)
+            self._update_expand_button(False)
             self.expand_button.toggled.connect(self._expand)
             header.addWidget(self.expand_button)
         self.checkbox = _GroupCheckBox(group if section == "core" else title)
@@ -313,10 +317,24 @@ class _GroupCard(QtWidgets.QFrame):
             self.body.hide()
         self.layout.addWidget(self.body)
 
+    def _update_expand_button(self, expanded):
+        if self.expand_button is None:
+            return
+        theme = active_theme()
+        self._expand_icon_theme = theme.name
+        self.expand_button.setIcon(QtGui.QIcon(str(control_icon_path("down" if expanded else "right", theme))))
+        label = f"{'Hide' if expanded else 'Show'} {self.choice_noun}"
+        self.expand_button.setToolTip(label)
+        self.expand_button.setAccessibleName(f"{label} in {self.title}")
+
+    def paintEvent(self, event):
+        if self.expand_button is not None and self._expand_icon_theme != active_theme().name:
+            self._update_expand_button(self.expand_button.isChecked())
+        super().paintEvent(event)
+
     def _expand(self, expanded):
         self.body.setVisible(expanded)
-        self.expand_button.setText("▾" if expanded else "▸")
-        self.expand_button.setToolTip(f"{'Hide' if expanded else 'Show'} {self.choice_noun}")
+        self._update_expand_button(expanded)
 
 
 class ExportResultsDialog(QtWidgets.QDialog):
@@ -365,9 +383,9 @@ class ExportResultsDialog(QtWidgets.QDialog):
             check.setStyleSheet(
                 f"QCheckBox {{ padding: 4px 7px; border: 1px solid {theme.input_border}; border-radius: 9px; }}"
                 f"QCheckBox:checked {{ background: {theme.accent_soft}; color: {theme.accent}; }}")
+            check.setToolTip(EXPORT_FORMAT_HINTS[fmt])
             if fmt == "audit":
                 self.audit_check = check
-                check.setToolTip("Audit files and replay notebook")
             else:
                 self.format_checks[fmt] = check
             format_layout.addWidget(check)
@@ -483,6 +501,12 @@ class ExportResultsDialog(QtWidgets.QDialog):
         self.defaults_button.setToolTip("Restore the Publication preset; laboratory metadata is kept")
         self.defaults_button.clicked.connect(self.restore_defaults)
         bottom.addWidget(self.defaults_button)
+        self.file_guide_button = QtWidgets.QPushButton("Which file should I use?")
+        self.file_guide_button.setFlat(True)
+        self.file_guide_button.setAutoDefault(False)
+        self.file_guide_button.setStyleSheet(f"color: {theme.accent};")
+        self.file_guide_button.clicked.connect(self._show_file_guide)
+        bottom.addWidget(self.file_guide_button)
         bottom.addStretch()
         self.error_label = QtWidgets.QLabel()
         self.error_label.setWordWrap(True)
@@ -579,7 +603,7 @@ class ExportResultsDialog(QtWidgets.QDialog):
         form = QtWidgets.QFormLayout(page)
         form.setFieldGrowthPolicy(QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
-        self.discordance_combo = QtWidgets.QComboBox()
+        self.discordance_combo = StyledComboBox()
         self.discordance_combo.addItems(["7/5-6/8", "7/6-6/8"])
         form.addRow("Discordance definition", self.discordance_combo)
         spin = QtWidgets.QDoubleSpinBox()
@@ -611,7 +635,7 @@ class ExportResultsDialog(QtWidgets.QDialog):
         calibration_row = QtWidgets.QHBoxLayout()
         calibration_row.addWidget(QtWidgets.QLabel("Calibration"))
         if len(self.thermometer.calibrations) > 1:
-            self.calibration_combo = QtWidgets.QComboBox()
+            self.calibration_combo = StyledComboBox()
             for calibration in self.thermometer.calibrations:
                 self.calibration_combo.addItem(reference(calibration.reference).short, calibration.key)
             self.calibration_combo.setCurrentIndex(self.calibration_combo.findData(self._calibration_key))
@@ -706,14 +730,21 @@ class ExportResultsDialog(QtWidgets.QDialog):
         card.citation_label.setToolTip(card.citation_label.text() + "\n\n" + card.toolTip())
 
     def _show_citation(self, group):
+        self._show_info_popup(self._group_citation_html(group), self.group_items[group].info_button)
+
+    def _show_file_guide(self):
+        self._show_info_popup(export_guide_html(self.stem_edit.text().strip()), self.file_guide_button)
+
+    def _show_info_popup(self, html, anchor):
         popup = QtWidgets.QFrame(self, QtCore.Qt.WindowType.Popup)
         popup.setObjectName("citationPopup")
+        popup.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         popup.setStyleSheet(f"QFrame#citationPopup {{ background: {active_theme().surface}; "
                             f"border: 1px solid {active_theme().input_border}; border-radius: 12px; }}")
         layout = QtWidgets.QVBoxLayout(popup)
         scroll = QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
-        label = QtWidgets.QLabel(self._group_citation_html(group))
+        label = QtWidgets.QLabel(html)
         label.setTextFormat(QtCore.Qt.TextFormat.RichText)
         label.setWordWrap(True)
         label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -723,7 +754,7 @@ class ExportResultsDialog(QtWidgets.QDialog):
         layout.addWidget(scroll)
         screen = self.screen().availableGeometry()
         popup.resize(min(540, screen.width() - 40), min(430, screen.height() - 80))
-        point = self.group_items[group].info_button.mapToGlobal(QtCore.QPoint(0, 24))
+        point = anchor.mapToGlobal(QtCore.QPoint(0, anchor.height()))
         point.setX(max(screen.left(), min(point.x(), screen.right() - popup.width())))
         point.setY(max(screen.top(), min(point.y(), screen.bottom() - popup.height())))
         popup.move(point)
@@ -731,6 +762,10 @@ class ExportResultsDialog(QtWidgets.QDialog):
             self._citation_popup.close()
             self._citation_popup.deleteLater()
         self._citation_popup = popup
+        # The theme makes popup windows translucent at polish time. Restore
+        # their body background so guide/citation text has an opaque surface.
+        popup.ensurePolished()
+        popup.setAttribute(QtCore.Qt.WidgetAttribute.WA_NoSystemBackground, False)
         popup.show()
 
     def _sync_group(self, group):
@@ -990,6 +1025,9 @@ class ExportResultsDialog(QtWidgets.QDialog):
             return
         if not stem or Path(stem).name != stem or stem in {".", ".."}:
             self.error_label.setText("Enter a file stem without folders.")
+            return
+        if "md" in self.selected_formats() and stem.casefold() == "readme":
+            self.error_label.setText("README is reserved for the folder guide; choose another file stem.")
             return
         if not self.selected_formats() and not self.audit_check.isChecked():
             self.error_label.setText("Select a format or audit files.")

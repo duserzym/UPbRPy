@@ -251,8 +251,8 @@ def test_no_laser_prefill_tables_and_manifest_unchanged(tmp_path, monkeypatch):
         writer(baseline, b)
         assert a.read_bytes() == b.read_bytes()
         if suffix == ".csv":
-            # Captured before L3 export changes from this synthetic pipeline.
-            assert sha256(a.read_bytes()).hexdigest() == "22c96c6c77eb41d6a2301c65b7de17ee96d7a61677f0b2990262f84f6076a1aa"
+            # Explicit uncertainty headings; numeric rows retain the pre-L3 golden values.
+            assert sha256(a.read_bytes()).hexdigest() == "1439eb4aa72f2b0ae0539e6d58fd280e5405eb9e2d1e91710b87045a83e3113d"
 
 
 @pytest.mark.parametrize("include_stage", [False, True])

@@ -62,11 +62,14 @@ def test_results_export_omits_live_fits_and_project_save_retains_them(
     monkeypatch.setattr(window, "run_background", lambda label, fn, done: done(fn()))
     monkeypatch.setattr(window, "refresh_view", lambda: None)
     calls = []
+    bundles = []
 
     def export(*args, **kwargs):
         calls.append(kwargs)
         assert "isochron_fits" not in kwargs
-        return export_reduction_bundle(*args, **kwargs)
+        bundle = export_reduction_bundle(*args, **kwargs)
+        bundles.append(bundle)
+        return bundle
 
     monkeypatch.setattr(module, "export_reduction_bundle", export)
     target = tmp_path / "export"
@@ -80,12 +83,14 @@ def test_results_export_omits_live_fits_and_project_save_retains_them(
         app.processEvents()
         assert len(calls) == 1
         assert calls[0]["include_audit_files"] == audit
-        assert_no_fit_output(target)
+        output = bundles[0].directory
+        assert output == target
+        assert_no_fit_output(output)
         if audit:
-            manifest = json.loads((target / "reduction_manifest.json").read_text())
+            manifest = json.loads((output / "reduction_manifest.json").read_text())
             assert not manifest["metadata"].get("isochron_fits")
         else:
-            assert not (target / "reduction_manifest.json").exists()
+            assert not (output / "reduction_manifest.json").exists()
         assert json_safe_value(review.fit_records()) == records
         # Exercise the main-window save path, using the same prepared pipeline.
         monkeypatch.setattr(window, "apply_pending_project_edits", lambda: None)

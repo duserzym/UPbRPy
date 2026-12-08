@@ -131,6 +131,6 @@ def test_bundle_preserves_audit_outputs_and_records_settings(tmp_path):
     assert manifest['metadata']['excluded_spots'] == ['B_3']
     table_only = export_reduction_bundle(pipeline, tmp_path/'table-only', formats=('md',),
         include_audit_files=False, file_stem='chosen', table=build_export_table(pipeline, settings))
-    assert [p.name for p in table_only.files] == ['chosen.md']
+    assert [p.name for p in table_only.files] == ['chosen.md', 'README.md']
     with pytest.raises(ValueError, match='formats'):
         export_reduction_bundle(pipeline, tmp_path/'bad', formats=('unknown',))

@@ -476,8 +476,10 @@ def assign_preferred_age(
     """
     if not isinstance(results, pd.DataFrame):
         raise TypeError("results must be a pandas DataFrame")
+    from .export_labels import restore_uncertainty_names
+
     decision = decision or ReductionDecision()
-    frame = results.copy()
+    frame = restore_uncertainty_names(results).copy()
     uncertainty_mode = (
         "with_calibration"
         if decision.include_calibration_uncertainty
@@ -584,6 +586,7 @@ def assign_preferred_age(
     frame["preferred_date_pass"] = frame["preferred_age_pass"]
     frame.attrs = dict(results.attrs)
     frame.attrs["reduction_decision"] = asdict(decision)
+    frame.attrs["preferred_uses_selected_systematics"] = use_selected_systematics
     return frame
 
 
@@ -746,6 +749,7 @@ def finalize_reduction_results(
     secondary_standard_names=None,
     accepted_secondary_ages=None,
     uncertainty_settings=None,
+    primary_reference_relative_1s=None,
 ):
     """Run common-Pb alternatives, QC, selection, and summaries.
 
@@ -778,6 +782,9 @@ def finalize_reduction_results(
     from .isochron import apply_common_pb_corrections
     from .uncertainty import UncertaintySettings, append_systematic_date_uncertainties
 
+    from .export_labels import restore_uncertainty_names
+
+    results = restore_uncertainty_names(results)
     decision = decision or ReductionDecision()
     expected_columns = {
         "207Pb_corrected_age",
@@ -819,12 +826,18 @@ def finalize_reduction_results(
         or settings.long_term_reproducibility_mode != "none"
     )
     if settings.long_term_reproducibility_mode == "user":
-        parallel = append_systematic_date_uncertainties(parallel, settings)
+        parallel = append_systematic_date_uncertainties(
+            parallel, settings, primary_reference_relative_1s=primary_reference_relative_1s)
     elif settings.propagate_decay_constants or settings.propagate_u238_u235:
         parallel = append_systematic_date_uncertainties(
             parallel,
             settings,
             long_term_relative_1s=0.0,
+            # Preserve the existing secondary-offset estimator: adding the
+            # reference term must not change the formatted table's long-term
+            # budget. The final secondary-mode pass below includes reference.
+            primary_reference_relative_1s=(None if settings.long_term_reproducibility_mode == "secondary"
+                                           else primary_reference_relative_1s),
         )
     selected = assign_preferred_age(
         parallel,
@@ -857,6 +870,7 @@ def finalize_reduction_results(
             parallel,
             settings,
             long_term_relative_1s=relative_1s,
+            primary_reference_relative_1s=primary_reference_relative_1s,
         )
         selected = assign_preferred_age(
             parallel,
@@ -1191,6 +1205,7 @@ def build_horstwood_table4(finalized, *, include_concentrations=True):
         "Preferred date method",
         ("preferred_date_method", "preferred_age_method"),
     )
+    output.attrs = dict(source.attrs)
     return output.reset_index(drop=True)
 
 
@@ -1203,7 +1218,7 @@ def publication_table_notes(tables):
             "population or geological event."
         ),
         (
-            "Uncertainty columns are absolute 2σ values: spot aggregates use "
+            "Uncertainty headers state sigma, absolute or percent units and budget: spot aggregates use "
             "two standard errors of the mean, whereas individual sweeps use "
             "twice their propagated one-sigma measurement uncertainty. A two-sigma "
             "concordia ellipse uses semiaxes of 2 standard errors "
@@ -1217,9 +1232,10 @@ def publication_table_notes(tables):
             "includes session-calibration residual scatter."
         ),
         (
-            "Selected-total date uncertainty begins with the calibration-inclusive "
-            "branch and adds only the user-selected systematic terms: decay constants, "
-            "238U/235U, and/or external long-term reproducibility. Each choice and "
+            "Selected-total date uncertainty adds the documented primary reference-value "
+            "term to the requested internal or session-inclusive branch, plus enabled decay constants, "
+            "238U/235U, and/or external long-term reproducibility. Missing reference uncertainties "
+            "contribute zero, as recorded in the formatted table provenance. Each choice and "
             "numerical value is recorded in the Methods worksheet."
         ),
         (
@@ -1519,6 +1535,7 @@ def build_publication_tables(
         "Methods": pd.DataFrame(decision_rows),
         "Parallel audit": finalized.parallel_results.copy(),
     }
+    tables["Secondary standards"].attrs = dict(finalized.parallel_results.attrs)
     if include_concentrations:
         spot_concentrations = publication_spot_concentration_table(finalized)
         if not spot_concentrations.empty:
@@ -1607,6 +1624,11 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
     if not (export_settings and export_settings.include_stage_coordinates):
         from .laser_exports import without_stage_coordinates
         tables = {name: without_stage_coordinates(frame) for name, frame in tables.items()}
+    from .export_labels import export_uncertainty_frame
+
+    export_tables = {name: export_uncertainty_frame(
+        frame, context="depth" if name == "Depth profiles" else "spot")
+        for name, frame in tables.items()}
     output_path = Path(output_path)
     if output_path.suffix.lower() != ".xlsx":
         output_path = output_path.with_suffix(".xlsx")
@@ -1620,6 +1642,8 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
             "notebook environment."
         ) from error
 
+    import math
+
     with pd.ExcelWriter(output_path, engine="xlsxwriter") as writer:
         workbook = writer.book
         header_format = workbook.add_format(
@@ -1631,6 +1655,7 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                 "bottom_color": "#A6A6A6",
                 "align": "center",
                 "valign": "vcenter",
+                "text_wrap": True,
             }
         )
         group_formats = {
@@ -1718,7 +1743,7 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
             safe_name = str(sheet_name)[:31]
             is_table4 = sheet_name == "Horstwood Table 4"
             header_row = 1 if is_table4 else 0
-            table.to_excel(
+            export_tables[sheet_name].to_excel(
                 writer,
                 sheet_name=safe_name,
                 index=False,
@@ -1737,7 +1762,11 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                 header_row + 1,
                 2 if table.shape[1] > 6 else 1,
             )
-            worksheet.set_row(header_row, 34 if is_table4 else 24, header_format)
+            heading_widths = [publication_column_width(table[old], heading)
+                              for old, heading in zip(table.columns, export_tables[sheet_name].columns)]
+            heading_lines = max((math.ceil(len(str(heading)) / max(1, width - 2))
+                                 for heading, width in zip(export_tables[sheet_name].columns, heading_widths)), default=1)
+            worksheet.set_row(header_row, max(34 if is_table4 else 24, 15 * heading_lines), header_format)
             if table.shape[1]:
                 worksheet.autofilter(
                     header_row,
@@ -1793,7 +1822,7 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                     start = end + 1
                 worksheet.set_row(0, 23)
             for index, column in enumerate(table.columns):
-                width = publication_column_width(table[column], column)
+                width = heading_widths[index]
                 column_format = None
                 if pd.api.types.is_numeric_dtype(table[column]):
                     format_code = publication_number_format(column)
@@ -1824,8 +1853,8 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                     )
                 elif "2σ selected total" in column_text:
                     comment = (
-                        "Absolute 2SE selected total uncertainty: calibration-inclusive "
-                        "uncertainty plus the systematic components enabled in Methods."
+                        "Absolute 2SE selected total uncertainty: session-inclusive uncertainty "
+                        "plus the documented primary reference value and systematic components enabled in Methods."
                     )
                 elif column_text.endswith("_2e"):
                     comment = "Absolute two-standard-error (2SE) uncertainty."
@@ -1927,7 +1956,7 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
         filename = (
             str(name).strip().casefold().replace(" ", "_").replace("/", "_")
         )
-        table.to_csv(csv_directory / f"{filename}.csv", index=False)
+        export_tables[name].to_csv(csv_directory / f"{filename}.csv", index=False)
     return output_path
 
 

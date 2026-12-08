@@ -166,7 +166,7 @@ def test_studio_routes_review_exclusions_and_logs_files(app, tmp_path, monkeypat
         assert labels == ['Preparing export preview', 'Exporting results']
         assert len(built) == 1
         assert (tmp_path/'chosen.md').exists()
-        assert logs == [f'Exported: {tmp_path / "chosen.md"}']
+        assert logs == [f'Exported: {tmp_path / name}' for name in ('chosen.md', 'README.md')]
         assert window.export_settings.laboratory == 'Lab'
     finally:
         if previous_folder is None:
@@ -202,6 +202,37 @@ def make_dialog(app):
 def settle(app):
     QTest.qWait(230)
     app.processEvents()
+
+
+def test_chevrons_refresh_with_theme_and_keep_card_accessibility(app, make_dialog):
+    from GUI.theme import active_theme, apply_theme, control_icon_path
+
+    previous = str(app.property('upbrpy.theme_mode') or 'light')
+    dialog = make_dialog()
+    cards = [dialog.sheet_card, dialog.group_items['Analysis']]
+    try:
+        for expanded in (False, True):
+            for card in cards:
+                card.expand_button.setChecked(expanded)
+            for mode in ('dark', 'light'):
+                apply_theme(app, mode)
+                app.processEvents()
+                for card in cards:
+                    # Render the visible card, exercising its paintEvent refresh.
+                    card.grab()
+                    button = card.expand_button
+                    label = f"{'Hide' if expanded else 'Show'} {card.choice_noun}"
+                    assert button.text() == ''
+                    assert button.toolTip() == label
+                    assert button.accessibleName() == f'{label} in {card.title}'
+                    assert card._expand_icon_theme == mode
+                    assert not button.icon().isNull()
+                    path = control_icon_path('down' if expanded else 'right', active_theme())
+                    assert path.is_file()
+                    expected = QtGui.QIcon(str(path)).pixmap(button.iconSize()).toImage()
+                    assert button.icon().pixmap(button.iconSize()).toImage() == expected
+    finally:
+        apply_theme(app, previous)
 
 
 def test_presets_and_group_tristate(app, make_dialog):
@@ -291,6 +322,59 @@ def test_citation_html_unverified_tag_and_popup(app, make_dialog, monkeypatch):
     label.linkActivated.emit('https://doi.org/10.1007/s00410-015-1199-3')
     assert opened == ['https://doi.org/10.1007/s00410-015-1199-3']
     popup.close()
+
+
+def test_file_guide_hints_popup_and_laptop_bounds(app, make_dialog, monkeypatch):
+    monkeypatch.setattr(QtGui.QScreen, 'availableGeometry',
+                        lambda self: QtCore.QRect(0, 0, 1280, 800))
+    dialog = make_dialog()
+    dialog.stem_edit.setText('Synthetic<&')
+    hints = {key: chip.toolTip() for key, chip in dialog.format_checks.items()}
+    assert 'full precision' in hints['xlsx']
+    assert 'rounded' in hints['csv'] and 'Settings' in hints['csv']
+    assert 'displayed precision' in hints['md']
+    assert 'Five-sheet' in hints['si'] and 'logins removed' in hints['si']
+    assert 'sweep profiles' in dialog.audit_check.toolTip()
+    assert 'replay notebook' in dialog.audit_check.toolTip()
+    button = dialog.file_guide_button
+    assert button.isVisible() and button.text() == 'Which file should I use?'
+    assert dialog.width() <= 1280 and dialog.height() <= 800
+    assert dialog.minimumSizeHint().width() <= dialog.width()
+    assert dialog.minimumSizeHint().height() <= dialog.height()
+    assert dialog.rect().contains(QtCore.QRect(button.mapTo(dialog, QtCore.QPoint()), button.size()))
+    button.click()
+    app.processEvents()
+    popup = dialog._citation_popup
+    assert popup.isVisible()
+    assert QtCore.QRect(0, 0, 1280, 800).contains(popup.frameGeometry())
+    # Theme popup corners use translucency; the guide still needs an opaque body.
+    assert popup.grab().toImage().pixelColor(5, popup.height() // 2).alpha() == 255
+    label = next(label for label in popup.findChildren(QtWidgets.QLabel)
+                 if label.textFormat() == QtCore.Qt.TextFormat.RichText)
+    document = QtGui.QTextDocument()
+    document.setHtml(label.text())
+    text = document.toPlainText()
+    for key in ('Synthetic<&.xlsx', 'Synthetic<&_SI.xlsx', '±2s abs internal',
+                '±2s-sys abs full systematic', 'no decay or U-ratio terms',
+                'include documented reference terms', 'one sigma', 'sweeps, not spots', 'README.md'):
+        assert key in text
+    assert '_2e' not in text and '[CHECK' not in text
+    scroll = popup.findChild(QtWidgets.QScrollArea)
+    assert scroll.widgetResizable() and not scroll.horizontalScrollBar().isVisible()
+    # The same popup pattern closes the previous instance when opened again.
+    button.click()
+    app.processEvents()
+    assert dialog._citation_popup is not popup and not popup.isVisible()
+    dialog._citation_popup.close()
+
+
+def test_readme_stem_validation_keeps_dialog_open(make_dialog):
+    dialog = make_dialog()
+    dialog.folder_edit.setText('/synthetic/export')
+    dialog.stem_edit.setText('README')
+    dialog.accept()
+    assert 'reserved' in dialog.error_label.text()
+    assert dialog.isVisible()
 
 
 def test_zircon_thermometry_and_hidden_settings(make_dialog):
@@ -469,9 +553,13 @@ def test_compact_cards_keep_thermometry_above_fold(app, make_dialog, height):
             assert (card.expand_button is not None) == collapsible
             assert card.body.isHidden() == collapsible
             if collapsible:
-                assert card.expand_button.text() == '▸'
+                assert card.expand_button.text() == ''
+                assert not card.expand_button.icon().isNull()
+                assert card.expand_button.iconSize() == QtCore.QSize(14, 14)
+                assert card.expand_button.size() == QtCore.QSize(24, 24)
                 assert card.expand_button.autoRaise()
                 assert card.expand_button.toolTip() == 'Show columns'
+                assert card.expand_button.accessibleName() == f'Show columns in {card.title}'
                 assert card.expand_button.geometry().right() < card.checkbox.geometry().left()
             position = grid.getItemPosition(grid.indexOf(card))
             span_row = section == 'thermometry' or (section == 'literature' and index == len(groups) - 1
@@ -483,7 +571,10 @@ def test_compact_cards_keep_thermometry_above_fold(app, make_dialog, height):
     sibling_height = sibling.height()
     expanded.expand_button.click()
     app.processEvents()
-    assert expanded.expand_button.text() == '▾'
+    assert expanded.expand_button.text() == ''
+    assert not expanded.expand_button.icon().isNull()
+    assert expanded.expand_button.toolTip() == 'Hide columns'
+    assert expanded.expand_button.accessibleName() == f'Hide columns in {expanded.title}'
     assert expanded.height() > sibling.height()
     assert sibling.height() == sibling_height
     expanded.expand_button.click()
@@ -548,7 +639,8 @@ def test_single_line_headers_citations_counts_and_compact_chips(app, make_dialog
         assert header.stretch(header.indexOf(card.checkbox)) > header.stretch(header.indexOf(card.count_label))
         assert card.info_button.size() == QtCore.QSize(18, 18)
         if card.expand_button:
-            assert card.expand_button.size() == QtCore.QSize(18, 18)
+            assert card.expand_button.size() == QtCore.QSize(24, 24)
+            assert card.expand_button.iconSize() == QtCore.QSize(14, 14)
         assert card.citation_row.isHidden() == (not info.references)
         if info.references:
             expected = group if info.section == 'literature' else reference(info.references[0]).short

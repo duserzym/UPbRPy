@@ -14,6 +14,15 @@ Implementation: `UPbRPy/export_table.py` (quantities, footnotes and file writers
 The [publication-table specification](https://github.com/duserzym/UPbRPy/blob/main/docs/export_table_spec.md) defines the
 scientific quantities and display policy. Engine code has no Qt dependency.
 
+Portable writers rename uncertainty headings only; engine keys and saved
+column presets stay stable. See
+[portable uncertainty headers](../uncertainty_and_publication_exports.md#portable-uncertainty-headers)
+for every suffix, duplicate legacy aliases and the distinction between
+selected and full totals. The Studio manual's
+[file guide](../manual/export.md#which-file-should-i-use) explains which product
+to choose; every reduction bundle includes an unconditional `README.md` guide,
+including exports without audit files.
+
 `build_export_table(pipeline, settings=None, *, excluded_spots=())` returns an
 `ExportTable` with full-precision `rows`, a column catalogue, `sample_summaries`,
 per-system `secondary_summary`, `settings` and provenance `context`.
@@ -302,6 +311,22 @@ and the CSV companions to the
 existing audit files. `file_stem` overrides the default basename;
 `include_audit_files=False` writes only the chosen table formats. An already
 prepared `table` can be supplied by Studio to avoid rebuilding the quantities.
+Studio defaults `output_directory` to `session.directory` for folder inputs,
+or its parent for a Rich CSV. A project whose data folder is missing or not
+writable falls back to the `.upbr` file's folder. Edited Folder choices use
+`publication_export_folders/<resolved-source SHA-256>` in QSettings, per
+session; the legacy global `publication_export_folder` is neither read nor changed.
+All products, including SI and audit files, share this destination.
+If QSettings records a different source as the chosen folder's owner, Studio
+uses `<chosen folder>/<session name>/` and reports the redirect in its status
+message. Recorded session identity names bundle conflict subfolders rather
+than the generic `raw/`; conflicting child names get a stable source suffix.
+Ownership remains in `publication_export_sessions/<folder-path SHA-256>`,
+including for table-only exports. Unrecorded folders are used directly;
+ownership cannot identify exports from another computer or cleared preferences.
+No ownership files are added. Re-exporting reuses the folder and overwrites matching filenames,
+leaving other files in place. The engine itself continues to write directly
+into its explicit `output_directory`; filenames and contents are unchanged.
 One `SupplementSession` supplies both XLSX writers; the SI workbook always
 contains all five sheets regardless of `excluded_sheets`.
 The existing `UPbRPy_publication_results.xlsx` remains the audit workbook,

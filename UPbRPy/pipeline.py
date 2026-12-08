@@ -1243,7 +1243,7 @@ class ReductionPipeline:
         )
         from .isoplot import construct_final_depthpro_df
         from .reduction import calc_depth_profile
-        from .uncertainty import append_systematic_date_uncertainties
+        from .uncertainty import append_systematic_date_uncertainties, primary_reference_terms
 
         cached = self.cache.get(PipelineStage.DEPTH_PROFILE)
         if isinstance(cached, pd.DataFrame):
@@ -1307,6 +1307,8 @@ class ReductionPipeline:
                 result,
                 settings,
                 long_term_relative_1s=long_term_relative_1s,
+                primary_reference_relative_1s={
+                    k: v["relative_ratio_1s"] for k, v in primary_reference_terms(self).items()},
             )
         return self.cache.set(PipelineStage.DEPTH_PROFILE, result)
 
@@ -1324,6 +1326,8 @@ class ReductionPipeline:
             and "concordia_age" in self.standard_archive.columns
             and pd.notna(self.standard_archive.loc[name, "concordia_age"])
         }
+        from .uncertainty import primary_reference_terms
+
         result = finalize_reduction_results(
             self.run_spot_means(),
             sweep_data=session["plateau_corrected"],
@@ -1335,6 +1339,8 @@ class ReductionPipeline:
             secondary_standard_names=self.config.secondary_standards,
             accepted_secondary_ages=accepted_secondary_ages,
             uncertainty_settings=self.config.uncertainty,
+            primary_reference_relative_1s={
+                k: v["relative_ratio_1s"] for k, v in primary_reference_terms(self).items()},
         )
         result.parallel_results.attrs["detector_calibration"] = (
             self.experiment.attrs.get("detector_calibration", {"mode": "qtegra"})

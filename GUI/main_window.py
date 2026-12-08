@@ -81,6 +81,8 @@ from GUI.change_guard import ChangeGuard, confirm_change, copy_session, sync_cha
 from GUI.wheel_guard import install_wheel_guard
 from GUI.database_panel import DatabasePanel, SUBMIT_STEP, is_submit_step
 from GUI.export_dialog import ExportResultsDialog, laser_export_defaults, remember_laser_export_choice
+from GUI.export_paths import default_export_directory, remember_export_directory, session_export_directory
+from GUI.reveal import reveal_output
 from GUI.gc_policy import install as install_gc_policy
 from GUI.theme import NeumorphicFrame, WallpaperWidget, active_theme, apply_theme, paint_wallpaper
 from GUI.widgets import (
@@ -122,7 +124,7 @@ from GUI.update_widgets import CheckUpdatesButton
 from GUI.workflows import WORKFLOW_PRESETS, format_import_defaults, get_workflow_preset, infer_workflow_preset
 from UPbRPy.io import SELECTION_METHODS, selection_method_label
 from UPbRPy.autosave import selection_autosave_path
-from UPbRPy.export_table import ExportSettings, build_export_table, LASER_METADATA_COLUMNS
+from UPbRPy.export_table import ExportSettings, build_export_table, LASER_METADATA_COLUMNS, session_display_name
 from UPbRPy.pipeline import PIPELINE_STAGE_BY_ID, PipelineStage
 from UPbRPy.project import laser_qc_record, write_reduction_project
 from UPbRPy.qtegra import companion_folder, detect_format, UnsupportedQtegraFormat
@@ -6139,6 +6141,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             return
         self.append_log(f"Exported reproducible notebook: {written}")
         self.statusBar().showMessage(f"Notebook saved to {written}")
+        reveal_output(written)
 
     def choose_reduction_bundle_export(self) -> None:
         """Prepare one table, then edit publication and audit export choices."""
@@ -6150,23 +6153,33 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         pipeline = ensure_shared_pipeline(self.session, self.workflow_preset)
         excluded = tuple(sorted(self.results_table.excluded_spots))
 
-        def show_result(bundle) -> None:
+        def show_result(bundle, chosen_folder) -> None:
             for path in bundle.files:
                 self.append_log(f"Exported: {path}")
             for warning in bundle.warnings:
                 self.append_log(f"Export warning: {warning}")
-            self.statusBar().showMessage(f"Exported {len(bundle.files)} files to {bundle.directory}")
+            message = f"Exported {len(bundle.files)} files to {bundle.directory}"
+            if Path(bundle.directory).resolve() != Path(chosen_folder).resolve():
+                message += " (used a session subfolder: the chosen folder belongs to another session)"
+            self.statusBar().showMessage(message)
             self.refresh_view()
+            if bundle.files:
+                reveal_output(bundle.directory)
 
         def open_dialog(table) -> None:
+            source = self.session.directory
+            session_name = session_display_name(table.context)
+            if session_name == "not recorded":
+                session_name = None
             starting = (laser_export_defaults(table.settings, self.settings,
                 project_choice=getattr(self, "_export_laser_choice_saved", False))
                 if any(column.group == "Laser metadata" for column in table.columns) else table.settings)
             if starting != table.settings:
                 from UPbRPy.export_table import update_export_settings
                 table = update_export_settings(table, starting)
+            folder = default_export_directory(source, project_path=self.project_path, settings=self.settings)
             dialog = ExportResultsDialog(table, self,
-                folder=str(self.settings.value("publication_export_folder", "") or Path(self.session.directory).parent),
+                folder=str(folder),
                 file_stem=Path(self.session.directory).stem + "_results_table",
                 excluded_spots=excluded)
             self._export_dialog = dialog
@@ -6179,22 +6192,26 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                     remember_laser_export_choice(self.export_settings, self.settings)
                     self._export_laser_choice_saved = True
                 target = dialog.folder_edit.text().strip()
-                self.settings.setValue("publication_export_folder", target)
+                if Path(target).resolve() != folder.resolve():
+                    remember_export_directory(source, target, settings=self.settings)
                 self.update_project_window_title()
                 export_settings = dialog.export_settings()
                 formats = dialog.selected_formats()
                 file_stem = dialog.stem_edit.text().strip()
                 include_audit = dialog.audit_check.isChecked()
                 prepared_table = dialog.table
+                settings_file, settings_format = self.settings.fileName(), self.settings.format()
                 self.run_background("Exporting results", lambda: export_reduction_bundle(
-                    pipeline, target,
+                    pipeline, session_export_directory(target, source, session_name=session_name,
+                        settings=QtCore.QSettings(settings_file, settings_format)),
                     include_depth_profile=self.workflow_preset.supports_depth_profiles,
                     hash_inputs=True,
                     include_concentrations=self.session.include_export_concentrations,
                     include_depth_concentrations=self.session.include_export_depth_concentrations,
                     export_settings=export_settings, formats=formats,
                     excluded_spots=excluded, file_stem=file_stem,
-                    include_audit_files=include_audit, table=prepared_table), show_result)
+                    include_audit_files=include_audit, table=prepared_table),
+                    lambda bundle: show_result(bundle, target))
             dialog.finished.connect(finished)
             dialog.open()
 

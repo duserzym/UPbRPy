@@ -224,7 +224,7 @@ def test_settings_mapping_citation_roundtrip_and_bundle(tmp_path):
     pipeline = synthetic_pipeline()
     bundle = export_reduction_bundle(pipeline, tmp_path, formats=("si",), export_settings=settings,
         file_stem="study", include_audit_files=False)
-    assert [p.name for p in bundle.files] == ["study_SI.xlsx"]
+    assert [p.name for p in bundle.files] == ["study_SI.xlsx", "README.md"]
     assert "Study citation" in WorkbookXML(bundle.files[0]).strings[1]
 
 

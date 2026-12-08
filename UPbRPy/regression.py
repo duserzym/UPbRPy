@@ -1957,7 +1957,12 @@ def write_isochron_fits(records: Iterable[dict], directory, stem: str) -> list:
     records = list(records)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    table = isochron_fit_table(records)
+    table = isochron_fit_table(records).rename(columns={
+        "Lower ±2s": "Lower ±2s abs fit (Ma)",
+        "Lower ±2s incl. decay constants": "Lower ±2s abs fit incl. decay and U isotope (Ma)",
+        "Upper ±2s": "Upper ±2s abs fit (Ma)",
+        "Common ±2s": "Common ±2s abs fit",
+    })
     notes = isochron_footnotes(records)
     csv_path = directory / f"{stem}.csv"
     table.to_csv(csv_path, index=False)

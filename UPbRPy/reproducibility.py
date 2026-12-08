@@ -363,6 +363,14 @@ def write_reproducibility_notebook(
     return target
 
 
+def _bundle_with_guide(root, files, warnings, stem):
+    from .export_guide import export_folder_readme
+
+    readme = root / "README.md"
+    readme.write_text(export_folder_readme(stem), encoding="utf-8")
+    return ExportBundle(root, (*files, readme), tuple(warnings))
+
+
 def export_reduction_bundle(
     pipeline: ReductionPipeline,
     output_directory: str | Path,
@@ -379,7 +387,7 @@ def export_reduction_bundle(
     table: ExportTable | None = None,
     isochron_fits: Iterable[dict] = (),
 ) -> ExportBundle:
-    """Export publication tables, audit data, provenance, and a notebook.
+    """Export selected products and an unconditional README.md file guide.
 
     ``isochron_fits`` are records from :func:`UPbRPy.regression.fit_record`
     (with Studio's ``label``, ``view`` and ``items`` keys); when given they are
@@ -403,6 +411,8 @@ def export_reduction_bundle(
     stem = file_stem or f"{Path(pipeline.source_directory).stem if pipeline.source_directory else 'session'}_results_table"
     if not stem.strip() or Path(stem).name != stem or stem in {".", ".."}:
         raise ValueError("file_stem must be a single file name")
+    if "md" in formats and stem.casefold() == "readme":
+        raise ValueError("file_stem README is reserved for the export folder guide")
     root = Path(output_directory)
     root.mkdir(parents=True, exist_ok=True)
     files: list[Path] = []
@@ -452,7 +462,7 @@ def export_reduction_bundle(
 
         files.extend(write_isochron_fits(isochron_fits, root, f"{stem}_isochron_fits"))
     if not include_audit_files:
-        return ExportBundle(root, tuple(files), tuple(warnings))
+        return _bundle_with_guide(root, files, warnings, stem)
     depth_profile = (
         pipeline.run_depth_profile() if include_depth_profile else None
     )
@@ -483,7 +493,8 @@ def export_reduction_bundle(
         warnings.append(str(exc))
         for name, table in tables.items():
             target = root / f"{name.lower().replace(' ', '_')}.csv"
-            table.to_csv(target, index=False)
+            from .export_labels import export_uncertainty_frame
+            export_uncertainty_frame(table, context="depth" if name == "Depth profiles" else "spot").to_csv(target, index=False)
             files.append(target)
 
     selections_path = root / "selection_windows.csv"
@@ -494,15 +505,17 @@ def export_reduction_bundle(
     )
     files.append(selections_path)
 
+    from .export_labels import export_uncertainty_frame
+
     spot_path = root / "spot_mean_results.csv"
-    laser_export_frame(pipeline.run_spot_means(), laser_data,
-        include_stage_coordinates=settings.include_stage_coordinates, headings=True).to_csv(spot_path, index=False)
+    export_uncertainty_frame(laser_export_frame(pipeline.run_spot_means(), laser_data,
+        include_stage_coordinates=settings.include_stage_coordinates, headings=True)).to_csv(spot_path, index=False)
     files.append(spot_path)
 
     if include_depth_profile:
         depth_path = root / "depth_profile_results.csv"
         depth_export = depth_profile if settings.include_stage_coordinates else without_stage_coordinates(depth_profile)
-        depth_export.to_csv(depth_path, index=False)
+        export_uncertainty_frame(depth_export, context="depth").to_csv(depth_path, index=False)
         files.append(depth_path)
 
     manifest_path = root / "reduction_manifest.json"
@@ -525,7 +538,7 @@ def export_reduction_bundle(
         include_depth_concentrations=include_depth_concentrations,
     )
     files.append(notebook_path)
-    return ExportBundle(root, tuple(files), tuple(warnings))
+    return _bundle_with_guide(root, files, warnings, stem)
 
 
 def write_export_project(pipeline, output_path, *, export_settings=None, **project_options):

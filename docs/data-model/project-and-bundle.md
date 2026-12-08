@@ -515,12 +515,37 @@ The local `.upbrpy_bundle.json` cache record contains the following keys.
 
 `export_reduction_bundle(pipeline, output_directory, *,
 include_depth_profile=True, hash_inputs=True, include_concentrations=True,
-include_depth_concentrations=True) -> ExportBundle` runs finalization and
+include_depth_concentrations=True, export_settings=None,
+formats=("xlsx", "csv", "md", "si"), excluded_spots=(), file_stem=None,
+include_audit_files=True, table=None, isochron_fits=()) -> ExportBundle` runs finalization and
 optionally depth profiling. The result lists directory, written files and
 nonfatal warnings. It writes into a directory; it does not create a ZIP.
+Studio defaults to the session's data folder (a Rich CSV's parent), or the
+project file's folder when its raw data folder is missing or not writable.
+Edited choices are remembered per resolved session source, never globally.
+If QSettings records the chosen folder as owned by another source, Studio
+uses a session-named subfolder and explains the redirect in its status message;
+conflicting subfolder names get a stable suffix. Ownership stays in QSettings,
+not export files; unrecorded folders are used directly. The engine writes
+directly into the supplied directory. All paths below are relative to that
+destination. Re-exporting replaces matching files and retains unrelated files.
+
+Result CSV/XLSX headers now carry explicit uncertainty budgets. Projects
+replay raw data/settings and still open; external bundle importers must accept
+old/new header spellings, including preferred-date and depth errors. No
+uncertainty numbers change from renaming alone.
+
+Every export writes `README.md`, including with audit files off or no table
+formats selected. It describes the optional products and explains file choices,
+precision and uncertainty budgets, using the selected file stem. Its text is
+stable across runs with the same filenames. It is included in `ExportBundle.files`;
+the reduction manifest does not enumerate output files. The
+[Studio file guide](../manual/export.md#which-file-should-i-use) gives a short version.
 
 | File / directory | Type | Contents / when absent |
 | --- | --- | --- |
+| README.md | UTF-8 Markdown | Always; export file and uncertainty guide |
+| `<stem>.xlsx` / `.csv` / `.md`; `<stem>_SI.xlsx` | Selected table formats | Default stem is `<source-stem>_results_table` (`session_results_table` without a source); CSV also writes `<stem>_samples.csv` and `<stem>_footnotes.txt` |
 | UPbRPy_publication_results.xlsx | XLSX workbook | Results, Horstwood Table 4, Secondary standards, QC metrics, Methods, Parallel audit, Table notes; optional nonempty Spot concentrations and Depth profiles |
 | UPbRPy_publication_results/*.csv | CSV per worksheet | Lowercase names, spaces/slashes replaced by underscores; transparent companions |
 | selection_windows.csv | CSV | Same available selection columns and extra `selection_*` columns as project selections |
@@ -529,7 +554,9 @@ nonfatal warnings. It writes into a directory; it does not create a ZIP.
 | reduction_manifest.json | UTF-8 JSON | Pipeline provenance, keys below |
 | UPbRPy_reproducible_workflow.ipynb | Jupyter notebook JSON | Unexecuted code and Markdown cells with settings and reviewed selections embedded; references original input/library paths |
 
-If workbook export raises ImportError, the bundle records a warning and
+Audit products in this list are written only when `include_audit_files=True`;
+the depth profile also requires `include_depth_profile=True`.
+If audit workbook export raises ImportError, the bundle records a warning and
 writes each table directly in the bundle root using lowercase names with
 spaces replaced by underscores. The function does not copy the reference
 library, raw data or project into the output directory. External submission

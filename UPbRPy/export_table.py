@@ -29,6 +29,7 @@ from .laser_exports import (
 )
 from .thermometry import THERMOMETERS
 from .uncertainty import (
+    primary_reference_terms as _primary_terms,
     common_corrected_systematic_components,
     relative_ratio_date_component,
     systematic_date_components,
@@ -291,50 +292,6 @@ def secondary_summary_wide(summary: pd.DataFrame) -> pd.DataFrame:
                 record[f"{suffix}_{metric}"] = rows.iloc[0][metric] if len(rows) else np.nan
         records.append(record)
     return pd.DataFrame(records, columns=columns)
-
-
-def _primary_terms(pipeline):
-    """Read only documented uncertainties matching the active archive values.
-
-    Expanded 95% errors use the normal 1.959964 coverage factor. An age error
-    is mapped through the local date/ratio derivative before being used for
-    other analyses. Missing uncertainties are zero with explicit provenance.
-    """
-    from .standards import load_standard_measurements
-
-    path = pipeline.reference_library_path
-    try:
-        overlay = pipeline.standard_archive.attrs.get("overlay")
-        measurements = load_standard_measurements(path, **({"overlay": overlay.get("path") if overlay else None} if overlay is not None else {}))
-    except (OSError, ValueError, KeyError):
-        measurements = pd.DataFrame(columns=("standard", "quantity", "value", "uncertainty", "uncertainty_type"))
-    names = (pipeline.config.primary_68_standard, pipeline.config.primary_68_standard,
-             pipeline.config.primary_76_standard, pipeline.config.primary_82_standard)
-    terms = {}
-    for system, name in zip(SYSTEMS, names):
-        record = dict(standard=name, relative_ratio_1s=0., available=False,
-                      quantity=None, uncertainty_type=None)
-        for quantity in (system + "*", system + "_age"):
-            candidates = measurements.loc[measurements.standard.eq(name) & measurements.quantity.eq(quantity)]
-            if candidates.empty or name not in pipeline.standard_archive.index:
-                continue
-            row = candidates.iloc[0]
-            value = pipeline.standard_archive.loc[name].get(quantity, np.nan)
-            if not np.isfinite(value) or not np.isclose(value, row.value, rtol=1e-10, atol=0):
-                continue
-            factor = {"1sd": 1., "2sd": 2., "expanded_95": 1.959963984540054}.get(row.uncertainty_type)
-            if factor is None or not np.isfinite(row.uncertainty):
-                continue
-            error = row.uncertainty / factor
-            relative = (error / relative_ratio_date_component(value, system, 1.)
-                        if quantity.endswith("_age") else error / abs(value))
-            record.update(relative_ratio_1s=float(relative), available=True, quantity=quantity,
-                          value=float(value), uncertainty=float(row.uncertainty),
-                          uncertainty_type=row.uncertainty_type, source=row.get("source", ""),
-                          source_locator=row.get("source_locator", ""))
-            break
-        terms[system] = record
-    return terms
 
 
 def _systematic_components(frame, base, system, uncertainty, reference, long_term):
@@ -1230,7 +1187,9 @@ def column_heading(column: ExportColumn, footnotes: Iterable[Footnote], style: s
         raise ValueError("style must be plain, markdown, or rich")
     numbers = {note.id: note.number for note in footnotes}
     markers = sorted({numbers[key] for key in column.footnotes})
-    heading = column.label + (f" ({column.unit})" if column.unit else "")
+    from .export_labels import _formatted_uncertainty_label
+
+    heading = _formatted_uncertainty_label(column) + (f" ({column.unit})" if column.unit else "")
     marker = ",".join(map(str, markers))
     if style == "plain":
         return heading + (f" [{marker}]" if marker else "")
@@ -1414,7 +1373,9 @@ def write_export_csv(table: ExportTable, path: str | Path) -> list[Path]:
             writer.writerow([row["sample"], *(format_value(c, row.get(c.key),
                 full_precision=table.settings.csv_full_precision) for c in columns)])
     samples = target.with_name(target.stem + "_samples.csv")
-    table.sample_summaries.to_csv(samples, index=False, encoding="utf-8-sig", na_rep="")
+    from .export_labels import export_uncertainty_frame
+
+    export_uncertainty_frame(table.sample_summaries).to_csv(samples, index=False, encoding="utf-8-sig", na_rep="")
     footnote_path = target.with_name(target.stem + "_footnotes.txt")
     footnote_path.write_text(footnotes_text(notes) + "\n", encoding="utf-8-sig")
     return [target, samples, footnote_path]
@@ -1554,10 +1515,10 @@ def write_export_xlsx(table: ExportTable, path: str | Path, *,
                                     contents=contents)
         reference = workbook.add_worksheet("Reference materials")
         names = dict(sample="Material", system="System", n="n", weighted_mean="Weighted mean (Ma)",
-                     weighted_mean_2e="±2s (Ma)", mswd="MSWD", probability="P(χ²)", accepted_date="Accepted (Ma)",
+                     weighted_mean_2e="±2s abs internal (Ma)", mswd="MSWD", probability="P(χ²)", accepted_date="Accepted (Ma)",
                      offset_ma="Offset (Ma)", offset_percent="Offset (%)",
                      **{f"{p}_{m}": f"{s} {t}" for p, s in (("68", "206Pb/238U"), ("76", "207Pb/206Pb"))
-                        for m, t in (("weighted_mean", "weighted mean (Ma)"), ("weighted_mean_2e", "±2s (Ma)"),
+                        for m, t in (("weighted_mean", "weighted mean (Ma)"), ("weighted_mean_2e", "±2s abs internal (Ma)"),
                                      ("accepted_date", "accepted (Ma)"), ("offset_percent", "offset (%)"))})
         number_formats = {}
         def reference_format(key):

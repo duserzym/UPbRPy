@@ -702,7 +702,7 @@ def _write_methods(book, sessions, info, references):
             sheet.set_row(row, max(32, 15 * math.ceil(max(map(len, values)) / chars)))
             row += 1
         if section == "Reference materials":
-            fields = ("Session", "Material", "Role", "System", "Accepted ratio", "Accepted date (Ma)", "Accepted ±2s (Ma)", "Citation with DOI")
+            fields = ("Session", "Material", "Role", "System", "Accepted ratio", "Accepted date (Ma)", "Accepted ±2s abs reference (Ma)", "Citation with DOI")
             for col, text in enumerate(fields):
                 sheet.write_string(row, col, text, book.header)
             sheet.set_row(row, 42)
@@ -813,7 +813,7 @@ def _write_data(book, sessions, samples, rows, *, standards=False):
 
 
 def _write_qc(book, sessions, references):
-    headers = ("Session", "Material", "Role", "System", "n", "Weighted mean (Ma)", "±2s (Ma)", "MSWD", "P(χ²)", "Accepted (Ma)", "Accepted ±2s (Ma)", "Offset (Ma)", "Offset (%)", "Within 2s")
+    headers = ("Session", "Material", "Role", "System", "n", "Weighted mean (Ma)", "±2s abs internal (Ma)", "MSWD", "P(χ²)", "Accepted (Ma)", "Accepted ±2s abs reference (Ma)", "Offset (Ma)", "Offset (%)", "Within 2s")
     sheet = book.sheet("Table S4 QC", "Table S4. Reference-material quality control", len(headers) - 1)
     for col, text in enumerate(headers):
         sheet.write_string(1, col, text, book.header)

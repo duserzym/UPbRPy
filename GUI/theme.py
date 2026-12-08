@@ -321,11 +321,15 @@ def _build_palette(theme: ThemeSpec) -> QtGui.QPalette:
     return palette
 
 
-def _stylesheet(theme: ThemeSpec) -> str:
-    icons = (Path(__file__).parent / "assets" / "icons").as_posix()
+def control_icon_path(name: str, theme: ThemeSpec | None = None) -> Path:
+    """Return the path to a themed control SVG icon."""
+    resolved = theme or active_theme()
+    return Path(__file__).parent / "assets" / "icons" / f"control-{name}-{resolved.name}.svg"
 
+
+def _stylesheet(theme: ThemeSpec) -> str:
     def icon(name: str) -> str:
-        return f'url("{icons}/control-{name}-{theme.name}.svg")'
+        return f'url("{control_icon_path(name, theme).as_posix()}")'
 
     return f"""
     QWidget {{ color: {theme.text}; }}
@@ -386,6 +390,10 @@ def _stylesheet(theme: ThemeSpec) -> str:
     QPushButton:disabled, QToolButton:disabled {{ color: {theme.faint}; background: {theme.glass}; border-color: {theme.input_border}; }}
     QToolButton[segmentChild="true"], QToolButton[segmentChild="true"]:checked, QToolButton[segmentChild="true"]:disabled {{ background: transparent; border: none; padding: 5px 4px; }}
     QPushButton:focus, QToolButton:focus {{ border: 1px solid {theme.accent}; }}
+    QToolButton[expandChevron="true"], QToolButton[expandChevron="true"]:checked, QToolButton[expandChevron="true"]:disabled {{ background: transparent; border: none; border-radius: 6px; padding: 0; }}
+    QToolButton[expandChevron="true"]:hover, QToolButton[expandChevron="true"]:checked:hover {{ background: {theme.accent_soft}; border: none; }}
+    QToolButton[expandChevron="true"]:pressed, QToolButton[expandChevron="true"]:checked:pressed {{ background: {theme.accent_hover}; border: none; }}
+    QToolButton[expandChevron="true"]:focus {{ border: 1px solid {theme.accent}; }}
     QTabWidget::pane {{ border: none; }}
     QTabBar {{ background: {theme.glass}; border-radius: 7px; }}
     QTabBar::tab {{ background: transparent; color: {theme.muted}; border: none; border-radius: 7px; padding: 7px 8px; margin: 3px; }}

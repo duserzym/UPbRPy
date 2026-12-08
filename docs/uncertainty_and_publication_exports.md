@@ -19,6 +19,69 @@ including Table S2 Sample data. Both workbooks share the metadata and methods
 builder. SI workbooks can cover one or more sessions; they do not combine
 systematic uncertainties between sessions.
 
+## Portable uncertainty headers
+
+Machine CSV headers and publication-workbook headers use
+`<quantity>_<coverage>_<units>_<budget>`. Coverage is `2s` (two sigma),
+`1s`, or `95ci` (a confidence interval, not automatically two sigma).
+Units are `abs` (ratio units, Ma for dates, or the quantity's stated units)
+or `pct` (percent of the quantity, including legacy discordance).
+
+| Historical exported suffix | New exported suffix | Budget |
+|---|---|---|
+| `_2e_no_calibration`, `_2e_no_calibration%` | `_2s_abs_internal`, `_2s_pct_internal` | Within-analysis precision and applicable common-Pb terms |
+| `_2e_with_calibration`, `_2e_with_calibration%` | `_2s_abs_incl_session`, `_2s_pct_incl_session` | Internal plus session residual scatter |
+| Bare `_2e`, `_2e%` on calibrated spot ratios/dates and corrected cycles | `_2s_abs_incl_session_legacy`, `_2s_pct_incl_session_legacy` | Same session-inclusive budget; duplicate historical alias retained |
+| Bare `_2e` on `206Pb/238U_207Pb_corrected` and `206Pb/238U_208Pb_corrected` (spot and depth) | `_2s_abs_incl_session_legacy` | Session-inclusive common-Pb alias; distinct from explicit `_2s_abs_internal` and `_2s_abs_incl_session` branches |
+| Bare `_2e` on raw cycles or auxiliary 206Pb/204Pb and 206Pb/208Pb | `_2s_abs_internal` | Measurement/internal budget |
+| `_baseline_2e`, `_counting_2e` | `_baseline_2s_abs_baseline_only`, `_counting_2s_abs_counting_only` | Component alone |
+| `_2e_decay_constants`, `_2e_u238_u235`, `_2e_decay_and_u238_u235`, `_2e_long_term_reproducibility` | `_2s_abs_decay_only`, `_2s_abs_u_ratio_only`, `_2s_abs_decay_u_ratio_only`, `_2s_abs_long_term_only` | Component alone |
+| `_session_correction_1s` | `_session_correction_1s_abs_session_scatter` | Absolute correction-factor residual SD |
+| Element `_1s`, `_2s`, `_95CI` | `_1s_abs_internal`, `_2s_abs_internal`, `_95ci_abs_internal` | Concentration precision |
+| `disc_2e%` | `disc_2s_pct_incl_session` | Relative discordance uncertainty using session-inclusive dates |
+
+`preferred_date_2e` becomes `preferred_date_2s_abs_<budget>`, where
+`<budget>` is `internal` or `incl_session`. When systematics are selected,
+append `_selected_ref`, then `_decay`, `_u_ratio`, and `_long_term` for
+each enabled component. For example,
+`preferred_date_2s_abs_incl_session_selected_ref_decay` includes internal,
+session, primary reference value and decay uncertainty. The same suffixes
+replace `_2e_[no/with]_calibration_selected_systematic` on audit/date
+columns. The bare selected-total alias also ends in `_legacy` so headers
+remain unique. `ref` denotes the documented primary reference-value term;
+an unavailable term contributes zero. Enabled terms can be zero for a
+particular isotope system. Methods records the switches and values.
+
+This naming applies to `spot_mean_results.csv`, `depth_profile_results.csv`,
+and the machine tables in `UPbRPy_publication_results/` and its XLSX.
+Publication depth tables still replace `_age` with `_date`. Selected
+secondary weighted-mean errors use the preferred budget; accepted-date
+errors use `reference`. Formatted tables and SI headings state `internal`
+or `full systematic`; full means internal + session + documented reference
++ decay + applicable U-isotope + configured long-term terms. Sample-summary
+CSV `2s`/`2s_sys` become `preferred_date_2s_abs_internal` /
+`preferred_date_2s_abs_full_systematic`. Isochron fit headings state
+`2s abs fit` (dates in Ma); their Point uncertainties and Model fields
+specify the fit inputs and scatter model.
+
+Renaming occurs only in writers. Engine DataFrames, `.upbr` projects,
+results caches, saved column presets and replay settings keep their existing
+keys. Projects and bundles replay raw inputs plus settings rather than
+reading result CSV headers. The reproducibility notebook uses the same
+writers. `UPbRPy.export_labels.restore_uncertainty_names(frame, *,
+context="spot")` accepts explicit or historical headers; use `context="depth"`
+for a raw depth table. Preferred-date selection and finalization accept both
+spellings. Legacy calibrated aliases are retained as separate columns;
+renaming alone does not change any numeric payload.
+
+Common-Pb depth aliases ending in `_207Pb_corrected_2e` or
+`_208Pb_corrected_2e` previously received `_2s_abs_internal`, colliding with
+their `_2e_no_calibration` columns. They now end in
+`_2s_abs_incl_session_legacy`, matching their spot counterparts and their
+actual budget. The explicit internal and session-inclusive branch names are
+unchanged. Restoration retains all three columns, their order and values;
+readable Horstwood uncertainty headings also restore to their historical names.
+
 ## Analytical uncertainty
 
 Poisson terms use integrated counts, `Y * dwell`, never the cps value
@@ -41,8 +104,20 @@ not independently added to every sweep.
 The decay-constant and 238U/235U switches are independent. Their individual
 2-sigma contributions and their combined contribution are retained in named
 columns. When either switch is enabled, the selected-total uncertainty adds
-that component in quadrature to the requested analytical or
-calibration-inclusive branch.
+that component and the documented primary reference-value term in quadrature
+to the requested analytical or calibration-inclusive branch. Both engine
+selected totals and formatted full totals obtain reference uncertainties from
+`primary_reference_terms(pipeline)`: only library uncertainties matching the
+active archive value are used, with the same coverage conversion and local
+ratio-to-date derivative. Missing documented values contribute zero.
+
+Formatted full totals always include the physical terms; selected totals
+include only enabled physical/long-term terms. Thus default preferred errors
+still differ from formatted full errors. On the synthetic `Unknown_3`
+example, the default remains 49.789701283 Ma. Enabling decay and U-isotope
+propagation gives 49.794458092 Ma in selected total, preferred date and
+formatted full total (previous selected total: 49.794307015 Ma). The formatted
+full result is unchanged.
 
 The default 238U/235U value is 137.818 ± 0.045 (2SD; Hiess et al., 2012,
 https://doi.org/10.1126/science.1215507). The uranium decay constants are

@@ -1,5 +1,6 @@
 """End-to-end export contracts using small, deterministic cached results."""
 from dataclasses import replace
+from itertools import combinations
 import json
 from pathlib import Path
 import zipfile
@@ -38,11 +39,68 @@ def test_bundle_writes_workbook_csv_notebook_and_version(tmp_path):
     assert not bundle.warnings
     assert all(path.exists() for path in bundle.files)
     assert any(path.suffix == '.xlsx' for path in bundle.files)
+    assert bundle.directory/'README.md' in bundle.files
     manifest = json.loads((bundle.directory/'reduction_manifest.json').read_text())
     methods = pd.read_csv(bundle.directory/'UPbRPy_publication_results'/'methods.csv')
     assert methods.set_index('setting').loc['package_version', 'value'] == manifest['upbrpy_version']
     with zipfile.ZipFile(bundle.directory/'UPbRPy_publication_results.xlsx') as workbook:
         assert workbook.testzip() is None
+
+
+FORMAT_SETS = [choice for n in range(5) for choice in combinations(('xlsx', 'csv', 'md', 'si'), n)]
+
+
+@pytest.mark.parametrize('formats', FORMAT_SETS)
+@pytest.mark.parametrize('audit', [False, True])
+def test_every_format_set_writes_and_lists_readme(tmp_path, formats, audit):
+    bundle = export_reduction_bundle(example_pipeline(tmp_path), tmp_path/'out',
+        formats=formats, include_audit_files=audit, include_depth_profile=False,
+        file_stem='Synthetic_results_table')
+    assert not bundle.warnings
+    assert bundle.directory/'README.md' in bundle.files
+    actual = {p.relative_to(bundle.directory).as_posix()
+              for p in bundle.directory.rglob('*') if p.is_file()}
+    assert actual == {p.relative_to(bundle.directory).as_posix() for p in bundle.files}
+    text = (bundle.directory/'README.md').read_text()
+    assert 'Synthetic_results_table.xlsx' in text and 'Synthetic_results_table_SI.xlsx' in text
+    assert str(tmp_path) not in text
+    assert 'products below are optional' in text
+    assert 'no decay or U-ratio terms' in text
+    assert 'include documented primary reference-value terms' in text
+    assert 'not a recommendation to report internal errors alone' in text
+    assert '_2e' not in text and '[CHECK' not in text
+
+
+def test_readme_bytes_stable_between_exports_and_custom_stems(tmp_path):
+    pipeline = example_pipeline(tmp_path)
+    pipeline.source_directory = Path('Synthetic')
+    first = export_reduction_bundle(pipeline, tmp_path/'first')
+    second = export_reduction_bundle(pipeline, tmp_path/'second')
+    original = (first.directory/'README.md').read_bytes()
+    assert original == (second.directory/'README.md').read_bytes()
+    assert b'Synthetic_results_table.xlsx' in original
+    custom = export_reduction_bundle(pipeline, tmp_path/'custom', file_stem='Chosen')
+    assert original == (custom.directory/'README.md').read_bytes().replace(b'Chosen', b'Synthetic_results_table')
+
+
+def test_fallback_audit_csv_bundle_also_has_readme(tmp_path, monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise ImportError('synthetic missing XLSX support')
+
+    monkeypatch.setattr('UPbRPy.reproducibility.export_publication_tables', unavailable)
+    bundle = export_reduction_bundle(example_pipeline(tmp_path), tmp_path/'out', formats=())
+    assert bundle.warnings == ('synthetic missing XLSX support',)
+    assert bundle.directory/'README.md' in bundle.files
+    assert bundle.directory/'results.csv' in bundle.files
+    assert bundle.directory/'UPbRPy_publication_results.xlsx' not in bundle.files
+    assert 'CSV tables are written in the export root instead' in (bundle.directory/'README.md').read_text()
+
+
+@pytest.mark.parametrize('stem', ['README', 'readme', 'ReadMe'])
+def test_readme_stem_cannot_overwrite_a_markdown_results_table(tmp_path, stem):
+    with pytest.raises(ValueError, match='reserved'):
+        export_reduction_bundle(example_pipeline(tmp_path), tmp_path/'out', formats=('md',), file_stem=stem)
+    assert not (tmp_path/'out').exists()
 
 
 def test_notebook_code_compiles_with_quoted_settings_and_spot_names(tmp_path):
