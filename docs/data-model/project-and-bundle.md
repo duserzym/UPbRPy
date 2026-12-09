@@ -39,19 +39,22 @@ recalculates the saved completed stages.
 
 New saves record `saved_by` at the project root (`app`, package `version`,
 and source `commit`, or null when unavailable) and `pipeline.settings_schema`
-(currently **2**). Manifests also record top-level `settings_schema`, alongside
+(currently **4**). Manifests also record top-level `settings_schema`, alongside
 `upbrpy_version` and `upbrpy_source`. These keys are outside the scientific
 configuration and leave both format versions unchanged. Older files without
 them still load with defaults. Unknown setting keys, including nested settings,
 a newer settings schema, or a newer project format refuse opening with a plain
-message asking the user to update Studio; settings are never discarded to make
-a file load. Bump `SETTINGS_SCHEMA_VERSION` whenever a saved setting is added
-or changes meaning in `PipelineConfig` or its nested settings dataclasses.
+message asking the user to update Studio; unknown settings are never discarded
+to make a file load. Known schema migrations are described below. Bump
+`SETTINGS_SCHEMA_VERSION` whenever a saved setting is added or changes meaning in `PipelineConfig` or its nested settings dataclasses.
 Schema 2 adds measured common-Pb snapshots in `common_pb_options`, including
 the selected revisions, covariance and combination settings. Schema 1 files
 remain readable; older Studio versions refuse newer settings schemas. Schema 3
-adds the default-on `uncertainty.propagate_calibration_fit` switch; software
-and project-format versions are unchanged.
+added `uncertainty.propagate_calibration_fit` with an ambiguous default ON.
+Schema 4 defaults it OFF and resets it OFF when loading schema 3, with a notice
+if it was True. Pre-schema-3 and unversioned files open with it OFF. Schema 4
+onward preserves the written value, including an explicit ON. Software and
+project-format versions are unchanged.
 
 ### Standalone laser log
 
@@ -197,7 +200,7 @@ entry for the current project.
 | format | Required | String | `UPbRPy reduction project` | Exact marker; otherwise rejected |
 | format_version | Required | Integer, converted with `int` | `2` | Supported version 1 or 2 |
 | saved_by | Optional | Object | `{"app": "UPbRPy Studio", "version": "0.1.4", "commit": null}` | Saving application and source revision; absent in older files |
-| pipeline.settings_schema | Optional | Integer | `3` | Saved settings revision; newer revisions refuse opening |
+| pipeline.settings_schema | Optional | Integer | `4` | Saved settings revision; newer revisions refuse opening |
 | saved_utc | Optional on read | ISO datetime string | `2026-11-05T12:00:00+00:00` | Writer time; not validated on read |
 | paths | Required | Object | See children | Dependency paths; missing/non-object rejected |
 | paths.source_directory | Required to reopen | Path record or string | `{"relative": "raw", "absolute": "/data/session/raw"}` | Source folder or CSV despite the key name; missing/unresolvable fails on restore |
@@ -306,7 +309,7 @@ uncomputed, including when full selection was needed to recover missing fields.
 
 | Key within uncertainty | Type / unit | Default | Meaning |
 | --- | --- | --- | --- |
-| propagate_calibration_fit | Bool | `true` | Joint whole-primary downhole/session fit uncertainty; old projects default ON |
+| propagate_calibration_fit | Bool | `false` | Optional joint whole-primary downhole/session fit uncertainty; legacy files open OFF |
 | propagate_baseline | Bool | `true` | Include baseline uncertainty in raw ratios |
 | propagate_decay_constants | Bool | `false` | Include decay-constant uncertainty |
 | propagate_u238_u235 | Bool | `false` | Include natural U ratio uncertainty |
@@ -576,7 +579,7 @@ may be null. `hash_inputs=True` is the bundle default, while the standalone
 | format_version | Integer, `2` | Pipeline manifest format |
 | created_utc | ISO string | Manifest creation time |
 | upbrpy_version | String | Installed package version or implementation fallback |
-| settings_schema | Integer | Saved settings revision, currently `3`; newer revisions refuse replay |
+| settings_schema | Integer | Saved settings revision, currently `4`; newer revisions refuse replay |
 | python_version | String | Runtime version |
 | platform | String | Runtime platform description |
 | source_directory | String/null | Input source path, possibly a CSV |
@@ -610,12 +613,17 @@ and a compatible runtime.
 
 ## Calibration-fit uncertainty
 
-`uncertainty.propagate_calibration_fit` defaults to **true**, including for old
-projects. Studio's **Propagate calibration-fit uncertainty** switch is beside
-the decay, U-ratio and long-term controls. Disable it to reproduce 0.1.17 values;
-projects and export metadata/README record the choice.
+Downhole-fractionation and calibration-fit uncertainty are treated as systematic
+and are not propagated by default (`uncertainty.propagate_calibration_fit = false`).
+Studio's **Propagate calibration-fit uncertainty** option adds them to the
+session-inclusive budget when turned on. With it off, values and result columns
+match 0.1.17, and no jackknife is computed. The `calibration_fit`, `session_fit`,
+`downhole_fit` and `*_calibration_fit_fallback` columns are omitted entirely.
+Older files open with it off. Schema 3 (0.1.18) files reset a saved ON to OFF
+with a one-line notice; schema 4 onward preserves an explicit ON. Projects and
+export metadata/README record the choice.
 
-The session-inclusive 1s budget is
+When the option is on, the session-inclusive 1s budget is
 `sqrt(internal² + (R*sF/F)² + fit²)`. Whole-primary-spot deletion jointly refits
 C(t) and F with the selected models, aggregation, rejection and weights.
 Population scatter describes a spot about the calibration; fit SE describes the

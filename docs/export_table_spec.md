@@ -430,12 +430,17 @@ session-only branches do not change.
 
 ## Calibration-fit uncertainty
 
-`uncertainty.propagate_calibration_fit` defaults to **true**, including for old
-projects. Studio's **Propagate calibration-fit uncertainty** switch is beside
-the decay, U-ratio and long-term controls. Disable it to reproduce 0.1.17 values;
-projects and export metadata/README record the choice.
+Downhole-fractionation and calibration-fit uncertainty are treated as systematic
+and are not propagated by default (`uncertainty.propagate_calibration_fit = false`).
+Studio's **Propagate calibration-fit uncertainty** option adds them to the
+session-inclusive budget when turned on. With it off, values and result columns
+match 0.1.17, and no jackknife is computed. The `calibration_fit`, `session_fit`,
+`downhole_fit` and `*_calibration_fit_fallback` columns are omitted entirely.
+Older files open with it off. Schema 3 (0.1.18) files reset a saved ON to OFF
+with a one-line notice; schema 4 onward preserves an explicit ON. Projects and
+export metadata/README record the choice.
 
-The session-inclusive 1s budget is
+When the option is on, the session-inclusive 1s budget is
 `sqrt(internal² + (R*sF/F)² + fit²)`. Whole-primary-spot deletion jointly refits
 C(t) and F with the selected models, aggregation, rejection and weights.
 Population scatter describes a spot about the calibration; fit SE describes the

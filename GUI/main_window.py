@@ -4069,8 +4069,10 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.calibration_fit_uncertainty_check.setObjectName("calibration_fit_uncertainty_check")
         self.calibration_fit_uncertainty_check.setAccessibleName("Propagate calibration-fit uncertainty")
         self.calibration_fit_uncertainty_check.setToolTip(
-            "Refit downhole and session calibration leaving out each primary spot. "
-            "Adds uncertainty of the fitted calibration; turn off to reproduce old exports."
+            "Downhole-fractionation and calibration-fit uncertainty are treated as systematic "
+            "and are not propagated by default. Turn on Propagate calibration-fit uncertainty "
+            "to add them to the session-inclusive budget by refitting downhole and session "
+            "calibration leaving out each primary spot."
         )
         self.calibration_fit_uncertainty_check.setChecked(self.session.propagate_calibration_fit)
         self.calibration_fit_uncertainty_check.toggled.connect(self.on_systematic_uncertainty_changed)

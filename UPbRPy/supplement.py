@@ -363,7 +363,7 @@ def _recorded_methods(session):
     for mass in ("238", "235", "232"):
         add(6, f"lambda{mass} uncertainty (1s, yr^-1)", uncertainty.get(f"lambda_{mass}_1s"))
     add(6, "238U/235U uncertainty (1s)", uncertainty.get("u238_u235_1s"))
-    add(7, "propagate_calibration_fit", uncertainty.get("propagate_calibration_fit", True))
+    add(7, "propagate_calibration_fit", uncertainty.get("propagate_calibration_fit", False))
     propagation = notes.get("uncertainty", "")
     add(7, "Analytical branch", propagation.partition("The calibration-inclusive branch")[0] or None)
     calibration = extract(propagation, "The calibration-inclusive branch", "±2s-sys")

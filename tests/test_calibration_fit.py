@@ -19,7 +19,7 @@ from test_counting_dwell import _synthetic_spot, CHANNELS
 R = '206Pb/238U'
 
 
-def synthetic_session(n_primary=4, n_unknown=1, cycles=30, enabled=True, tw=False):
+def synthetic_session(n_primary=4, n_unknown=1, cycles=30, enabled=None, tw=False):
     dwell = dict(zip(CHANNELS, (.02, .02, .075, .07, .05, .015, .03)))
     dwell['29Si'] = .01
     channels = (*CHANNELS, '29Si')
@@ -52,14 +52,14 @@ def synthetic_session(n_primary=4, n_unknown=1, cycles=30, enabled=True, tw=Fals
         primary_76_standard='NIST612' if tw else 'S513', primary_82_standard='91500' if tw else 'S513',
         common_pb_calibration='tera_wasserburg' if tw else 'radiogenic',
         downhole=FitSettings(method='linear', outlier_sigma=None), session=FitSettings(method='mean'),
-        uncertainty=UncertaintySettings(propagate_calibration_fit=enabled))
+        uncertainty=UncertaintySettings() if enabled is None else UncertaintySettings(propagate_calibration_fit=enabled))
     return ReductionPipeline(experiment, pd.concat(frames, ignore_index=True), channels,
         standard_archive, config, build_diagnostic_plots=False)
 
 
 @pytest.mark.parametrize('tw', [False, True])
 def test_joint_jackknife_matches_independent_full_pipeline_refits(tw):
-    pipeline = synthetic_session(n_primary=3 if tw else 4, tw=tw)
+    pipeline = synthetic_session(n_primary=3 if tw else 4, tw=tw, enabled=True)
     means = pipeline.run_spot_means().set_index('spot_name')
     depth = pipeline.run_depth_profile()
     unknown = means.index[-1]
@@ -84,7 +84,7 @@ def test_joint_jackknife_matches_independent_full_pipeline_refits(tw):
 
 
 def test_on_preserves_internal_and_values_adds_joint_once_and_maps_dates():
-    off, on = synthetic_session(enabled=False), synthetic_session()
+    off, on = synthetic_session(enabled=False), synthetic_session(enabled=True)
     a, b = off.run_spot_means(), on.run_spot_means()
     for col in a:
         if not any(token in col for token in ('with_calibration', '_2e', 'err_corr', 'tw_rho')) or 'no_calibration' in col:
@@ -104,7 +104,7 @@ def test_on_preserves_internal_and_values_adds_joint_once_and_maps_dates():
 
 
 def test_too_few_primaries_falls_back_with_nan_and_notice():
-    on, off = synthetic_session(n_primary=2), synthetic_session(n_primary=2, enabled=False)
+    on, off = synthetic_session(n_primary=2, enabled=True), synthetic_session(n_primary=2, enabled=False)
     a, b = off.run_spot_means(), on.run_spot_means()
     assert b[R+'_2e_calibration_fit'].isna().all()
     assert b[R+'_calibration_fit_fallback'].all()
@@ -117,7 +117,7 @@ def test_too_few_primaries_falls_back_with_nan_and_notice():
 
 
 def test_tw_uses_separate_primary_sets():
-    pipeline = synthetic_session(n_primary=3, tw=True)
+    pipeline = synthetic_session(n_primary=3, tw=True, enabled=True)
     means = pipeline.run_spot_means()
     metadata = pipeline.run_session()['calibration_fit']['metadata']
     assert metadata[R]['primary_counts'] == {'S513': 3, 'NIST612': 3}
@@ -127,7 +127,7 @@ def test_tw_uses_separate_primary_sets():
 
 
 def test_headers_settings_old_project_default_and_curve_cache():
-    pipeline = synthetic_session()
+    pipeline = synthetic_session(enabled=True)
     for context, frame in [('spot', pipeline.run_spot_means()), ('depth', pipeline.run_depth_profile())]:
         portable = export_uncertainty_frame(frame, context=context)
         assert portable.columns.is_unique
@@ -135,7 +135,7 @@ def test_headers_settings_old_project_default_and_curve_cache():
         pd.testing.assert_frame_equal(restore_uncertainty_names(portable, context=context), frame, check_exact=True)
     saved = pipeline.config.to_dict()
     saved['uncertainty'].pop('propagate_calibration_fit')
-    assert pipeline_config_from_dict(saved).uncertainty.propagate_calibration_fit
+    assert not pipeline_config_from_dict(saved).uncertainty.propagate_calibration_fit
     saved['uncertainty']['propagate_calibration_fit'] = False
     assert not pipeline_config_from_dict(saved).uncertainty.propagate_calibration_fit
     cached = next(iter(pipeline._calibration_fit_cache.values()))
@@ -155,12 +155,24 @@ def numeric_bits(frame):
     return {c: [float(x).hex() for x in frame[c]] for c in frame.select_dtypes(include='number')}
 
 
-def test_off_matches_017_numerical_golden_bit_for_bit():
-    pipeline = synthetic_session(enabled=False)
+def test_default_matches_017_numerical_golden_bit_for_bit_without_jackknife(monkeypatch):
+    def fail(*args, **kwargs):
+        pytest.fail('default OFF must not compute the jackknife')
+    monkeypatch.setattr('UPbRPy.calibration_fit.calibration_fit_components', fail)
+    pipeline = synthetic_session()
+    assert not pipeline.config.uncertainty.propagate_calibration_fit
     expected = json.loads((Path(__file__).parent/'fixtures/calibration_fit_off.json').read_text())
     assert numeric_bits(pipeline.run_spot_means()) == expected['spot']
     # Full cycle arrays are checked via their raw IEEE bytes digest.
     import hashlib
+    spot = pipeline.run_spot_means().copy()
+    spot['Th/U'] = .5  # synthetic input for optional common-Pb finalization
+    pipeline.cache.set(PipelineStage.SPOT_MEANS, spot)
+    for frame in (spot, pipeline.run_depth_profile(),
+                  pipeline.run_finalize().parallel_results):
+        assert not any(token in c for c in frame for token in
+                       ('calibration_fit', 'session_fit', 'downhole_fit'))
+    assert 'calibration_fit' not in pipeline.run_session()
     depth = pipeline.run_depth_profile().select_dtypes(include='number')
     assert hashlib.sha256(depth.to_numpy().tobytes()).hexdigest() == expected['depth_sha256']
 
@@ -189,7 +201,7 @@ def test_linear_jackknife_matches_analytic_coefficient_covariance():
     ('exponential', {}), ('spline', {}), ('running_mean', {})])
 @pytest.mark.parametrize('aggregation', ['arithmetic', 'logratio'])
 def test_model_and_aggregation_settings_are_used(method, options, aggregation):
-    pipeline = synthetic_session(n_primary=5)
+    pipeline = synthetic_session(n_primary=5, enabled=True)
     pipeline.update_config(replace(pipeline.config, ratio_aggregation=aggregation,
         downhole=FitSettings(method=method, options=options, outlier_sigma=5.),
         session=FitSettings(method='linear')), invalidate_from=PipelineStage.DOWNHOLE)
@@ -202,12 +214,12 @@ def custom_linear(x, slope, intercept):
 
 
 def test_callable_models_and_failed_refit_fallback(monkeypatch):
-    pipeline = synthetic_session()
+    pipeline = synthetic_session(enabled=True)
     pipeline.update_config(replace(pipeline.config,
         downhole=FitSettings(method=custom_linear), session=FitSettings(method=custom_linear)),
         invalidate_from=PipelineStage.DOWNHOLE)
     assert np.isfinite(pipeline.run_spot_means()[R+'_2e_calibration_fit']).all()
-    failed = synthetic_session()
+    failed = synthetic_session(enabled=True)
     def fail(*args, **kwargs):
         raise ValueError('synthetic refit failure')
     monkeypatch.setattr('UPbRPy.calibration_fit._fit', fail)
@@ -226,12 +238,13 @@ def test_project_and_gui_setting_persistence(tmp_path, enabled):
     pipeline.source_directory = tmp_path
     path = write_reduction_project(pipeline, tmp_path/'calibration.upbr')
     document = read_reduction_project(path)
-    restored = pipeline_config_from_dict(document['pipeline']['config'])
+    restored = pipeline_config_from_dict(document['pipeline']['config'],
+        saved_schema=document['pipeline']['settings_schema'])
     assert restored.uncertainty.propagate_calibration_fit is enabled
     session = ReductionSession(propagate_calibration_fit=enabled)
     config = pipeline_config_from_session(session, get_workflow_preset('zircon'))
     assert config.uncertainty.propagate_calibration_fit is enabled
-    assert ReductionSession().propagate_calibration_fit is True
+    assert ReductionSession().propagate_calibration_fit is False
 
 
 def test_joint_term_inherited_once_by_publication_and_systematic_totals():
@@ -275,8 +288,21 @@ def test_nonfinite_prediction_is_a_reported_fallback(monkeypatch):
         f[R]['predictor'] = lambda t: np.full(np.shape(t), np.nan)
         return dh, f
     monkeypatch.setattr(module, '_fit', nonfinite)
-    pipeline = synthetic_session()
+    pipeline = synthetic_session(enabled=True)
     means = pipeline.run_spot_means()
     assert means[R+'_2e_calibration_fit'].isna().all()
     assert pipeline.manifest()['metadata']['calibration_fit'][R]['fallback']
     assert any('nonfinite' in notice.message for notice in pipeline.notices)
+
+
+def test_every_workflow_preset_and_new_gui_state_default_off():
+    from GUI.state import ReductionSession
+    from GUI.services import pipeline_config_from_session
+    from GUI.workflows import WORKFLOW_PRESETS
+
+    assert not UncertaintySettings().propagate_calibration_fit
+    assert not PipelineConfig().uncertainty.propagate_calibration_fit
+    for preset in WORKFLOW_PRESETS.values():
+        session = ReductionSession()
+        assert not session.propagate_calibration_fit
+        assert not pipeline_config_from_session(session, preset).uncertainty.propagate_calibration_fit

@@ -172,11 +172,15 @@ coverage, not a 95% joint-confidence ellipse.
 
 ## Calibration-fit uncertainty
 
-`uncertainty.propagate_calibration_fit` defaults to **true**, including when an
-older project has no saved key. Studio exposes **Propagate calibration-fit
-uncertainty** next to the decay, U-ratio and long-term switches. Disable it to
-reproduce Studio 0.1.17 numerical budgets. Projects, replay notebooks, export
-metadata/Methods and the folder README record the setting.
+Downhole-fractionation and calibration-fit uncertainty are treated as systematic
+and are not propagated by default (`uncertainty.propagate_calibration_fit = false`).
+Studio's **Propagate calibration-fit uncertainty** option adds them to the
+session-inclusive budget when turned on. With it off, values and result columns
+match 0.1.17, and no jackknife is computed. The `calibration_fit`, `session_fit`,
+`downhole_fit` and `*_calibration_fit_fallback` columns are omitted entirely.
+Older files open with it off. Schema 3 (0.1.18) files reset a saved ON to OFF
+with a one-line notice; schema 4 onward preserves an explicit ON. Projects and
+export metadata/README record the choice.
 
 The delete-one-group jackknife omits each whole primary-RM spot, refits both
 C(t) and session F using the selected models, aggregation, rejection and weights,
@@ -186,7 +190,7 @@ plateau; depth replicates retain each signal cycle. For N primary spots,
 primary set; Pb/U also includes the independent Pb/Pb-primary contribution
 because it controls the projected target. Shared primary sets are deleted once.
 
-The session budget is `sqrt(internal_1s² + (R*sF/F)² + fit_1s²)`.
+With the option on, the session budget is `sqrt(internal_1s² + (R*sF/F)² + fit_1s²)`.
 `sF/F` is population scatter of a spot about the calibration; the jackknife
 estimates uncertainty of the calibration mean curve itself. Prediction variance
 is **scatter² + fit-SE²**. Neither internal precision nor the calculation of

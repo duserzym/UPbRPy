@@ -167,7 +167,7 @@ def test_bundle_origin_does_not_rewrite_newer_project(pipeline, tmp_path):
 
 
 def test_settings_schema_field_snapshot():
-    # Schema 3 adds the default-on joint calibration-fit switch.
+    # Schema 4 defaults calibration-fit propagation OFF and migrates legacy saves.
     # Schema 2 also adds measured common-Pb snapshots inside common_pb_options;
     # dictionary keys are not represented by the dataclass field snapshot.
     snapshot = {
@@ -182,6 +182,57 @@ def test_settings_schema_field_snapshot():
     classes = (PipelineConfig, FitSettings, ReductionDecision, AutomaticFlagSettings,
                UncertaintySettings, LinearDepthCalibration, ExportSettings)
     actual = {cls.__name__: sorted(item.name for item in fields(cls)) for cls in classes}
-    assert SETTINGS_SCHEMA_VERSION == 3 and actual == {k: v.split() for k, v in snapshot.items()}, (
+    assert SETTINGS_SCHEMA_VERSION == 4 and actual == {k: v.split() for k, v in snapshot.items()}, (
         "Saved settings changed: bump SETTINGS_SCHEMA_VERSION and update this snapshot"
     )
+
+
+@pytest.mark.parametrize('schema,saved_value,expected,notice', [
+    (None, None, False, False),  # pre-0.1.18
+    (2, None, False, False),
+    (3, True, False, True),      # ambiguous 0.1.18 default
+    (3, False, False, False),
+    (4, True, True, False),      # explicit opt-in in new saves
+    (4, False, False, False),
+])
+def test_calibration_fit_saved_file_migration(tmp_path, caplog, schema, saved_value, expected, notice):
+    from GUI.services import ensure_shared_pipeline, load_session, restore_session_from_project
+    from GUI.workflows import get_workflow_preset
+
+    raw = Path(__file__).parent / 'fixtures/qtegra/Zircon_demo/Zircon_demo_Rich.csv'
+    preset = get_workflow_preset('zircon')
+    session = load_session(str(raw), primary_channel='29Si', preset=preset)
+    pipeline = ensure_shared_pipeline(session, preset)
+    path = tmp_path / 'saved.upbr'
+    document = build_reduction_project(pipeline, path)
+    if schema is None:
+        document['pipeline'].pop('settings_schema')
+    else:
+        document['pipeline']['settings_schema'] = schema
+    uncertainty = document['pipeline']['config']['uncertainty']
+    if saved_value is None:
+        uncertainty.pop('propagate_calibration_fit')
+    else:
+        uncertainty['propagate_calibration_fit'] = saved_value
+    path.write_text(json.dumps(document))
+    restored = restore_session_from_project(path)
+    notices = [r.message for r in caplog.records if 'calibration-fit uncertainty reset' in r.message]
+    assert len(notices) == int(notice)
+    if notice:
+        assert '\n' not in notices[0]
+        assert '0.1.18' in notices[0]
+    assert restored.session.propagate_calibration_fit is expected
+    assert restored.session.pipeline.config.uncertainty.propagate_calibration_fit is expected
+    # Re-saving records schema 4 and preserves the resulting choice next time.
+    write_reduction_project(restored.session.pipeline, path)
+    caplog.clear()
+    again = restore_session_from_project(path)
+    assert not [r for r in caplog.records if 'calibration-fit uncertainty reset' in r.message]
+    assert again.session.propagate_calibration_fit is expected
+
+
+def test_unversioned_and_legacy_config_are_off_without_mutating_input():
+    values = {'uncertainty': {'propagate_calibration_fit': True}}
+    for schema in (None, 1, 2):
+        assert not pipeline_config_from_dict(values, saved_schema=schema).uncertainty.propagate_calibration_fit
+    assert values['uncertainty']['propagate_calibration_fit'] is True

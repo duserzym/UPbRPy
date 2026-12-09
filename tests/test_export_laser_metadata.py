@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 import json
+import hashlib
 
 import pandas as pd
 import pytest
@@ -32,6 +33,17 @@ def test_pre_change_export_goldens(tmp_path, laser, monkeypatch):
     expected = (GOLDENS / ("laser_excluded.json" if laser else "no_laser.json")).read_text()
     # Compare parsed objects for a useful path/sheet/cell-level assertion diff.
     assert json.loads(actual) == json.loads(expected)
+    # Frozen from Studio 0.1.17 (157e800), before calibration-fit propagation.
+    # Metadata may change; every result CSV must retain its original bytes.
+    digest = hashlib.sha256()
+    result_csvs = {name: text for name, text in json.loads(expected).items()
+                   if name.endswith('.csv') and not name.endswith(('/methods.csv', '/table_notes.csv'))}
+    assert len(result_csvs) == 12
+    for name, text in sorted(result_csvs.items()):
+        data = (tmp_path / name).read_bytes()
+        assert data == text.encode('utf-8'), name
+        digest.update(name.encode('utf-8') + b'\0' + data)
+    assert digest.hexdigest() == 'e30a3e030b3d2c0cf698714a9d67970371c9d91a09348a12d03b2c62b17a412b'
 
 
 @pytest.mark.parametrize("source", ["lase", "manifest"])

@@ -1080,7 +1080,9 @@ def build_footnotes(table: ExportTable, pipeline: ReductionPipeline) -> list[Foo
         + ("propagated baseline-mean uncertainty, " if uncertainty["propagate_baseline"] else "")
         + "within-analysis dispersion, and applicable common-Pb composition uncertainty. "
         + "The calibration-inclusive branch additionally includes session-calibration residual scatter. "
-        + f"propagate_calibration_fit = {uncertainty.get('propagate_calibration_fit', True)}. "
+        + f"propagate_calibration_fit = {uncertainty.get('propagate_calibration_fit', False)}. "
+        + "Downhole-fractionation and calibration-fit uncertainty are treated as systematic and are not propagated by default. "
+        + "Propagate calibration-fit uncertainty adds them to the session-inclusive budget when turned on. "
         + "When enabled, the joint whole-primary-spot downhole/session jackknife adds calibration-mean variance once; fewer than three primaries or a failed refit falls back to internal plus session scatter. "
         + "Calibration-fit status: " + ("; ".join(
             f"{ratio}: {record['status']} (primaries {record['primary_counts']})"

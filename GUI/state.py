@@ -57,7 +57,7 @@ class ReductionSession:
     common_pb_method: str = "none"
     common_pb_uncertainty_preset_name: str = "none"
     include_calibration_uncertainty: bool = True
-    propagate_calibration_fit: bool = True
+    propagate_calibration_fit: bool = False
     propagate_decay_constants: bool = False
     propagate_u238_u235: bool = False
     long_term_reproducibility_mode: str = "none"

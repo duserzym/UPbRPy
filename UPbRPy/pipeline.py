@@ -9,6 +9,7 @@ separate reduction algorithms.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import pickle
 import platform
@@ -52,7 +53,7 @@ if TYPE_CHECKING:
 PIPELINE_FORMAT_VERSION = 2
 # Bump whenever a saved setting is added to or changes meaning in
 # PipelineConfig or any nested settings dataclass, including option dictionaries.
-SETTINGS_SCHEMA_VERSION = 3
+SETTINGS_SCHEMA_VERSION = 4
 
 
 class NewerFileError(ValueError):
@@ -491,7 +492,11 @@ def pipeline_config_from_dict(
     values: Mapping[str, object], *, saved_version: str | None = None,
     saved_schema: int | None = None,
 ) -> PipelineConfig:
-    """Reconstruct immutable pipeline settings from a saved manifest."""
+    """Reconstruct settings, resetting ambiguous pre-schema-4 calibration fits.
+
+    Pass the manifest's ``saved_schema`` to preserve an explicit opt-in from
+    schema 4 onward. Unversioned and older settings use the default OFF.
+    """
     _validate_saved_settings(values, saved_version=saved_version, saved_schema=saved_schema)
     data = dict(values)
     data["detector_calibration"] = dict(data.get("detector_calibration", {}))
@@ -516,9 +521,15 @@ def pipeline_config_from_dict(
     data["automatic_flags"] = AutomaticFlagSettings(
         **dict(data.get("automatic_flags", {}))
     )
-    data["uncertainty"] = UncertaintySettings(
-        **dict(data.get("uncertainty", {}))
-    )
+    uncertainty_values = dict(data.get("uncertainty", {}))
+    if saved_schema is None or saved_schema < 4:
+        if saved_schema == 3 and uncertainty_values.get("propagate_calibration_fit"):
+            logging.getLogger(__name__).warning(
+                "Studio 0.1.18 calibration-fit uncertainty reset to OFF; "
+                "turn on Propagate calibration-fit uncertainty to include it."
+            )
+        uncertainty_values["propagate_calibration_fit"] = False
+    data["uncertainty"] = UncertaintySettings(**uncertainty_values)
     if data.get("export_settings") is not None:
         from .export_table import ExportSettings
 

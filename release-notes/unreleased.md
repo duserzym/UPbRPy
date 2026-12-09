@@ -1,0 +1,1 @@
+- Calibration-fit uncertainty is off by default again, matching 0.1.17 numbers. Projects from 0.1.18 reopen with it off; turn on **Propagate calibration-fit uncertainty** to include the downhole and session fit term.
