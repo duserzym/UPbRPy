@@ -30,7 +30,7 @@ or `pct` (percent of the quantity, including legacy discordance).
 | Historical exported suffix | New exported suffix | Budget |
 |---|---|---|
 | `_2e_no_calibration`, `_2e_no_calibration%` | `_2s_abs_internal`, `_2s_pct_internal` | Within-analysis precision and applicable common-Pb terms |
-| `_2e_with_calibration`, `_2e_with_calibration%` | `_2s_abs_incl_session`, `_2s_pct_incl_session` | Internal plus session residual scatter and enabled joint calibration-fit uncertainty |
+| `_2e_with_calibration`, `_2e_with_calibration%` | `_2s_abs_incl_session`, `_2s_pct_incl_session` | Internal plus session residual scatter only (unchanged when calibration-fit propagation is ON) |
 | Bare `_2e`, `_2e%` on calibrated spot ratios/dates and corrected cycles | `_2s_abs_incl_session_legacy`, `_2s_pct_incl_session_legacy` | Same session-inclusive budget; duplicate historical alias retained |
 | Bare `_2e` on `206Pb/238U_207Pb_corrected` and `206Pb/238U_208Pb_corrected` (spot and depth) | `_2s_abs_incl_session_legacy` | Session-inclusive common-Pb alias; distinct from explicit `_2s_abs_internal` and `_2s_abs_incl_session` branches |
 | Bare `_2e` on raw cycles or auxiliary 206Pb/204Pb and 206Pb/208Pb | `_2s_abs_internal` | Measurement/internal budget |
@@ -96,8 +96,8 @@ sweeps. The mass-204 path also propagates uncertainty in the baseline-derived
 
 The `_2e_no_calibration` branch contains analytical uncertainty. The
 `_2e_with_calibration` branch additionally contains the residual session
-calibration scatter and the enabled joint calibration-fit term. The joint
-whole-primary-spot refit is evaluated for each depth cycle and spot mean.
+calibration scatter only. The optional joint whole-primary-spot refit is exported
+separately in `incl_session_downhole` for each depth cycle and spot mean.
 
 ## Optional systematic date components
 
@@ -174,10 +174,11 @@ coverage, not a 95% joint-confidence ellipse.
 
 Downhole-fractionation and calibration-fit uncertainty are treated as systematic
 and are not propagated by default (`uncertainty.propagate_calibration_fit = false`).
-Studio's **Propagate calibration-fit uncertainty** option adds them to the
-session-inclusive budget when turned on. With it off, values and result columns
+Studio's **Propagate calibration-fit uncertainty** option exports them in separate
+`incl_session_downhole` errors when turned on. With it off, values and result columns
 match 0.1.17, and no jackknife is computed. The `calibration_fit`, `session_fit`,
-`downhole_fit` and `*_calibration_fit_fallback` columns are omitted entirely.
+`downhole_fit`, `*_calibration_fit_fallback` and all `incl_session_downhole`
+columns are omitted entirely.
 Older files open with it off. Schema 3 (0.1.18) files reset a saved ON to OFF
 with a one-line notice; schema 4 onward preserves an explicit ON. Projects and
 export metadata/README record the choice.
@@ -190,16 +191,16 @@ plateau; depth replicates retain each signal cycle. For N primary spots,
 primary set; Pb/U also includes the independent Pb/Pb-primary contribution
 because it controls the projected target. Shared primary sets are deleted once.
 
-With the option on, the session budget is `sqrt(internal_1s² + (R*sF/F)² + fit_1s²)`.
+With the option on, the separate `incl_session_downhole` budget is `sqrt(internal_1s² + (R*sF/F)² + fit_1s²)`.
 `sF/F` is population scatter of a spot about the calibration; the jackknife
 estimates uncertainty of the calibration mean curve itself. Prediction variance
 is **scatter² + fit-SE²**. Neither internal precision nor the calculation of
-sF changes. Dates use the existing ratio-to-date mapping. Full systematic,
-selected total, preferred session dates and Horstwood session errors inherit the
-joint term once through that branch; the internal branch stays unchanged.
+sF changes. Dates use the existing ratio-to-date mapping. Existing full systematic,
+selected total, preferred-date and Horstwood session errors exclude the joint term
+and remain unchanged. Only the explicitly named additional columns include it.
 
 Audit components use the portable grammar `<quantity>_2s_<abs|pct>_<budget>`:
-`calibration_fit` is the joint component included in the budget; `session_fit`
+`calibration_fit` is the joint component included only in `incl_session_downhole`; `session_fit`
 is the jackknife with C(t) fixed; `downhole_fit` is the jackknife of the difference
 between joint and fixed-C(t) predictions, allowing F to refit in both. The latter
 two are diagnostic components and their variances **do not sum** to the joint
@@ -214,3 +215,21 @@ The reported budget then uses internal plus session scatter. Primary counts,
 status and fallback are in manifest metadata. No partial-replicate estimate is
 used. Cross-ratio calibration covariances and cross-spot covariance matrices
 are not exported; the diagnostic components are not extra budget terms.
+
+The explicit extra budget uses engine suffixes
+`_2e_with_calibration_downhole` and `_2e_with_calibration_downhole%`, exported as
+`_2s_abs_incl_session_downhole` and `_2s_pct_incl_session_downhole`.
+Spot quantities are `R` and `R_age`; depth quantities are
+`R_fractionation_corrected` and `R_age`. Ratio absolute errors are dimensionless;
+date absolute errors are Ma; `pct` is relative percent. Derived 207Pb/235U and
+reciprocal 238U/206Pb ratios and applicable common-Pb-corrected ratios/dates use
+the same explicit suffix. Cross-ratio calibration covariance is not available;
+derived errors retain the existing independent-ratio approximation.
+Horstwood headings say **2σ abs incl. session + downhole**; formatted headings
+say **±2s abs incl. session + downhole** (or **±2s % incl. session + downhole**).
+Existing `incl_session` / `incl_session_legacy`, Horstwood **incl. session**,
+formatted **±2s-sys full systematic**, selected totals and preferred-date errors
+keep their 0.1.17 meaning and values even when the option is ON. No additional
+full/selected totals or preferred errors are introduced: use the new explicitly
+named ratio/date errors to report the optional fit term. A fallback retains
+internal plus session scatter in the new columns and flags the unavailable fit.

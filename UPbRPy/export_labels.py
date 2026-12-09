@@ -42,6 +42,9 @@ def _formatted_uncertainty_label(column):
     label = column.label
     if column.key != "disc_2s_pct" and not re.search(r"_(?:2e|1s)(?:_|%|$)", column.key):
         return label
+    if column.key.endswith(("_2e_with_calibration_downhole", "_2e_with_calibration_downhole%")):
+        units = "%" if column.unit == "%" else "abs"
+        return label.replace("±2s", "±2s " + units + " incl. session + downhole")
     if "±2s-sys" in label:
         return label.replace("±2s-sys", "±2s-sys abs full systematic")
     if "±2s" in label:
@@ -55,6 +58,8 @@ def _formatted_uncertainty_label(column):
 def uncertainty_export_name(column, *, context="spot", attrs=None):
     """Return an explicit sigma/units/budget header without changing values.
 
+    ``incl_session_downhole`` adds the optional joint downhole/session fit term;
+    ``incl_session`` always excludes it.
     ``context`` is ``spot`` or ``depth``. ``legacy`` marks duplicate engine
     aliases, keeping every column and its position without duplicate headers.
     """
@@ -67,6 +72,8 @@ def uncertainty_export_name(column, *, context="spot", attrs=None):
     if "2σ" in name:
         if "2σ analytical" in name:
             return name.replace("2σ analytical", "2σ abs internal")
+        if "2σ incl. session + downhole" in name:
+            return name.replace("2σ incl. session + downhole", "2σ abs incl. session + downhole")
         if "2σ incl. calibration" in name:
             return name.replace("2σ incl. calibration", "2σ abs incl. session")
         if "2σ selected total" in name:
@@ -87,7 +94,8 @@ def uncertainty_export_name(column, *, context="spot", attrs=None):
         base, suffix = match.groups()
         units = "pct" if suffix.endswith("%") else "abs"
         suffix = suffix.removesuffix("%")
-        branch = {"_no_calibration": "internal", "_with_calibration": "incl_session"}
+        branch = {"_no_calibration": "internal", "_with_calibration": "incl_session",
+                  "_with_calibration_downhole": "incl_session_downhole"}
         if suffix in branch:
             budget = branch[suffix]
         elif suffix.endswith("_selected_systematic"):
@@ -164,6 +172,9 @@ def restore_uncertainty_names(frame, *, context="spot"):
         if "2σ abs internal" in name:
             mapping[column] = name.replace("2σ abs internal", "2σ analytical")
             continue
+        if "2σ abs incl. session + downhole" in name:
+            mapping[column] = name.replace("2σ abs incl. session + downhole", "2σ incl. session + downhole")
+            continue
         if "2σ abs incl. session" in name:
             mapping[column] = name.replace("2σ abs incl. session", "2σ incl. calibration")
             continue
@@ -191,7 +202,8 @@ def restore_uncertainty_names(frame, *, context="spot"):
                 suffix = ""
         else:
             suffix = {"calibration_fit": "_calibration_fit", "session_fit": "_session_fit",
-                      "downhole_fit": "_downhole_fit", "incl_session": "_with_calibration", "decay_only": "_decay_constants",
+                      "downhole_fit": "_downhole_fit", "incl_session": "_with_calibration",
+                      "incl_session_downhole": "_with_calibration_downhole", "decay_only": "_decay_constants",
                       "u_ratio_only": "_u238_u235", "decay_u_ratio_only": "_decay_and_u238_u235",
                       "long_term_only": "_long_term_reproducibility"}.get(budget)
             if suffix is None:

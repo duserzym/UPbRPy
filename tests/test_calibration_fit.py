@@ -83,22 +83,29 @@ def test_joint_jackknife_matches_independent_full_pipeline_refits(tw):
                                2*np.sqrt(np.sum(cycle_variances, axis=0)), rtol=1e-11)
 
 
-def test_on_preserves_internal_and_values_adds_joint_once_and_maps_dates():
+def assert_existing_columns_identical(off, on):
+    pd.testing.assert_frame_equal(on[list(off)], off, check_exact=True)
+    assert on[list(off)].to_csv(index=False).encode() == off.to_csv(index=False).encode()
+    # Also check raw IEEE bytes, including signed zeros and NaN payloads.
+    for column in off.select_dtypes(include='number'):
+        assert on[column].to_numpy().tobytes() == off[column].to_numpy().tobytes(), column
+
+
+def test_on_preserves_every_existing_column_adds_joint_once_and_maps_dates():
     off, on = synthetic_session(enabled=False), synthetic_session(enabled=True)
     a, b = off.run_spot_means(), on.run_spot_means()
-    for col in a:
-        if not any(token in col for token in ('with_calibration', '_2e', 'err_corr', 'tw_rho')) or 'no_calibration' in col:
-            pd.testing.assert_series_equal(a[col], b[col], check_exact=True)
+    assert_existing_columns_identical(a, b)
     for ratio in off.config.ratio_names:
-        np.testing.assert_allclose(b[ratio+'_2e_with_calibration']**2,
+        np.testing.assert_allclose(b[ratio+'_2e_with_calibration_downhole']**2,
             a[ratio+'_2e_with_calibration']**2 + b[ratio+'_2e_calibration_fit']**2, rtol=1e-13)
     from UPbRPy.constants import lambda_238
     derivative = 1 / (lambda_238 * (1+b[R]) * 1e6)
-    np.testing.assert_allclose(b[R+'_age_2e_with_calibration']**2-a[R+'_age_2e_with_calibration']**2,
+    np.testing.assert_allclose(b[R+'_age_2e_with_calibration_downhole']**2-a[R+'_age_2e_with_calibration']**2,
         (b[R+'_2e_calibration_fit']*derivative)**2, rtol=1e-12)
     d0, d1 = off.run_depth_profile(), on.run_depth_profile()
     base = R+'_fractionation_corrected'
-    np.testing.assert_allclose(d1[base+'_2e_with_calibration']**2,
+    assert_existing_columns_identical(d0, d1)
+    np.testing.assert_allclose(d1[base+'_2e_with_calibration_downhole']**2,
         d0[base+'_2e_with_calibration']**2 + d1[base+'_2e_calibration_fit']**2)
     pd.testing.assert_series_equal(d0[base+'_2e_no_calibration'], d1[base+'_2e_no_calibration'], check_exact=True)
 
@@ -171,7 +178,7 @@ def test_default_matches_017_numerical_golden_bit_for_bit_without_jackknife(monk
     for frame in (spot, pipeline.run_depth_profile(),
                   pipeline.run_finalize().parallel_results):
         assert not any(token in c for c in frame for token in
-                       ('calibration_fit', 'session_fit', 'downhole_fit'))
+                       ('calibration_fit', 'session_fit', 'downhole_fit', 'with_calibration_downhole'))
     assert 'calibration_fit' not in pipeline.run_session()
     depth = pipeline.run_depth_profile().select_dtypes(include='number')
     assert hashlib.sha256(depth.to_numpy().tobytes()).hexdigest() == expected['depth_sha256']
@@ -247,7 +254,7 @@ def test_project_and_gui_setting_persistence(tmp_path, enabled):
     assert ReductionSession().propagate_calibration_fit is False
 
 
-def test_joint_term_inherited_once_by_publication_and_systematic_totals():
+def test_joint_term_only_in_explicit_publication_columns_leaves_totals_unchanged():
     from UPbRPy.export_table import build_export_table
     from UPbRPy.results import build_publication_tables
     outputs = []
@@ -265,19 +272,55 @@ def test_joint_term_inherited_once_by_publication_and_systematic_totals():
         outputs.append((p, finalized.parallel_results, build_export_table(p), build_publication_tables(finalized)))
     off, on = outputs
     a, b = off[1], on[1]
-    from UPbRPy.constants import lambda_238
-    added = (b[R+'_2e_calibration_fit']/(lambda_238*(1+b[R])*1e6))**2
-    for key in (R+'_age_2e_with_calibration_selected_systematic', 'preferred_date_2e'):
-        np.testing.assert_allclose(b[key]**2-a[key]**2, added, rtol=1e-10)
+    assert_existing_columns_identical(a, b)
+    for name in off[3]:
+        if name == 'Methods':
+            continue  # records the setting, not result columns
+        assert_existing_columns_identical(off[3][name], on[3][name])
     for name in ('Parallel audit',):
-        np.testing.assert_array_equal(on[3][name][R+'_2e_with_calibration'], b[R+'_2e_with_calibration'])
+        np.testing.assert_array_equal(on[3][name][R+'_2e_with_calibration_downhole'],
+                                      b[R+'_2e_with_calibration_downhole'])
         assert R+'_2e_calibration_fit' in on[3][name]
-    for label in (R+' 2σ incl. calibration',):
-        np.testing.assert_array_equal(on[3]['Horstwood Table 4'][label], b[R+'_2e_with_calibration'])
-    # Formatted full systematic includes the complete session branch once.
-    x, y = off[2].rows.set_index('spot_name'), on[2].rows.set_index('spot_name')
-    ordered = b.set_index('spot_name').index
-    np.testing.assert_allclose(y.loc[ordered,R+'_age_2e_sys']**2-x.loc[ordered,R+'_age_2e_sys']**2, added, rtol=1e-10)
+    np.testing.assert_array_equal(on[3]['Horstwood Table 4'][R+' 2σ incl. session + downhole'],
+                                  b[R+'_2e_with_calibration_downhole'])
+    assert_existing_columns_identical(off[2].rows, on[2].rows)
+    assert_existing_columns_identical(off[2].sample_summaries, on[2].sample_summaries)
+    from UPbRPy.export_table import column_heading
+    old_headers = [column_heading(replace(c, footnotes=()), ()) for c in off[2].columns]
+    headers = [column_heading(replace(c, footnotes=()), ()) for c in on[2].columns]
+    assert set(old_headers).issubset(headers)
+    new_headers = [column_heading(replace(c, footnotes=()), ()) for c in on[2].columns
+                   if c.key not in {old.key for old in off[2].columns}]
+    assert len(new_headers) == len(set(new_headers))
+    assert not set(new_headers).intersection(old_headers)
+    assert any('incl. session + downhole' in h for h in headers)
+    for key in set(b) - set(a):
+        assert any(token in key for token in ('with_calibration_downhole', 'calibration_fit', 'session_fit', 'downhole_fit'))
+
+
+@pytest.mark.parametrize('tw', [False, True])
+@pytest.mark.parametrize('method', ['none', '204', '207', '208'])
+def test_all_result_csv_columns_unchanged_with_option_on(tw, method):
+    from UPbRPy.results import build_publication_tables
+    outputs = []
+    for enabled in (False, True):
+        p = synthetic_session(enabled=enabled, tw=tw, n_primary=3)
+        p.update_config(replace(p.config, decision=replace(p.config.decision, common_pb_method=method)),
+                        invalidate_from=PipelineStage.FINALIZE)
+        frame = p.run_spot_means().copy()
+        frame['Th/U'] = .5
+        p.cache.set(PipelineStage.SPOT_MEANS, frame)
+        finalized = p.run_finalize()
+        outputs.append({'spot': frame, 'depth': p.run_depth_profile(),
+            **build_publication_tables(finalized, depth_profile=p.run_depth_profile())})
+    for name, off in outputs[0].items():
+        if name == 'Methods':
+            continue
+        on = outputs[1][name]
+        assert_existing_columns_identical(off, on)
+        context = 'depth' if name in ('depth', 'Depth profiles') else 'spot'
+        assert_existing_columns_identical(export_uncertainty_frame(off, context=context),
+                                          export_uncertainty_frame(on, context=context))
 
 
 def test_nonfinite_prediction_is_a_reported_fallback(monkeypatch):
@@ -306,3 +349,45 @@ def test_every_workflow_preset_and_new_gui_state_default_off():
         session = ReductionSession()
         assert not session.propagate_calibration_fit
         assert not pipeline_config_from_session(session, preset).uncertainty.propagate_calibration_fit
+
+
+@pytest.mark.parametrize('depth', [False, True])
+def test_derived_inclusive_errors_and_percent_units(depth):
+    p = synthetic_session(enabled=True)
+    frame = p.run_depth_profile() if depth else p.run_spot_means()
+    suffix = '_fractionation_corrected' if depth else ''
+    ratios = ('206Pb/238U', '207Pb/206Pb')
+    new = '_2e_with_calibration_downhole'
+    base = '207Pb/235U' + suffix
+    added = sum((frame[r+suffix+'_2e_calibration_fit']/frame[r+suffix])**2 for r in ratios)
+    np.testing.assert_allclose(frame[base+new]**2,
+        frame[base+'_2e_with_calibration']**2 + frame[base]**2*added, rtol=1e-13)
+    np.testing.assert_allclose(frame['238U/206Pb'+suffix+new],
+        frame[R+suffix+new]/frame[R+suffix]**2, rtol=1e-13)
+    for c in frame:
+        if c.endswith(new):
+            quantity = c.removesuffix(new)
+            np.testing.assert_allclose(frame[c+'%'], frame[c]/frame[quantity]*100)
+
+
+def test_common_pb_explicit_date_uses_inclusive_ratio_errors():
+    from UPbRPy.isochron import apply_common_pb_corrections, age_207_corrected_uncertainty
+    frame = synthetic_session(enabled=True).run_spot_means().copy()
+    frame['Th/U'] = .5
+    result = apply_common_pb_corrections(frame)
+    for i, row in result.iterrows():
+        expected = 2 * age_207_corrected_uncertainty(
+            row['207Pb_corrected_age'], row[R], row[R+'_2e_with_calibration_downhole']/2,
+            row['207Pb/206Pb'], row['207Pb/206Pb_2e_with_calibration_downhole']/2,
+            row['207Pb_correction_common_207Pb/206Pb'], .001)
+        assert row['207Pb_corrected_age_2e_with_calibration_downhole'] == pytest.approx(expected)
+
+
+def test_inclusive_date_error_retains_negative_apparent_dates():
+    from UPbRPy.calibration_fit import _append_downhole_budget
+    from UPbRPy.age import calc_68_date, calc_68_date_uncertainty
+    frame = pd.DataFrame({R: [-.01], R+'_age': calc_68_date([-.01]),
+        R+'_2e_with_calibration': [.001], R+'_2e_calibration_fit': [.002]})
+    result = _append_downhole_budget(frame)
+    expected = calc_68_date_uncertainty([-.01], [np.hypot(.001, .002)])
+    np.testing.assert_allclose(result[R+'_age_2e_with_calibration_downhole'], expected)

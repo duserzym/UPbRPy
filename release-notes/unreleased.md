@@ -1,1 +1,2 @@
+- Enabling **Propagate calibration-fit uncertainty** now adds explicitly named `incl_session_downhole` ratio/date errors (internal + session scatter + joint downhole/session fit), with matching publication/table headings. Existing session-only errors, full and selected totals and preferred-date errors keep their 0.1.17 values. OFF still omits all fit columns.
 - Calibration-fit uncertainty is off by default again, matching 0.1.17 numbers. Projects from 0.1.18 reopen with it off; turn on **Propagate calibration-fit uncertainty** to include the downhole and session fit term.

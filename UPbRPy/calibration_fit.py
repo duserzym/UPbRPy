@@ -188,3 +188,101 @@ def calibration_fit_components(pipeline, downhole):
             pipeline.notices.append(ReductionNotice('session', 'calibration_fit_unavailable',
                 f"{ratio}: {record['status']}; using internal plus session scatter budget."))
     return result
+
+
+def _append_downhole_budget(frame, *, depth=False):
+    """Append an opt-in budget without changing any session-only result.
+
+    The joint jackknife includes downhole and session fit covariance within
+    each ratio. Derived 207/235 errors retain the independent cross-ratio
+    approximation; cross-ratio calibration covariance is not available.
+    Nonfinite fit estimates contribute zero and retain their fallback flags.
+    """
+    from .age import (calc_68_date_uncertainty, calc_75_date_uncertainty,
+                      calc_76_date_uncertainty, calc_82_date_uncertainty,
+                      propagate_reciprocal_uncertainty)
+
+    suffix = "_fractionation_corrected" if depth else ""
+    extra = {}
+    errors = {}
+    for ratio in ("206Pb/238U", "207Pb/206Pb", "208Pb/232Th"):
+        base = ratio + suffix
+        component = base + "_2e_calibration_fit"
+        if component not in frame:
+            continue
+        fit = frame[component].to_numpy(dtype=float)
+        fit = np.where(np.isfinite(fit), fit, 0.)
+        errors[ratio] = np.sqrt(frame[base + "_2e_with_calibration"]**2 + fit**2)
+    if not errors:
+        return frame
+    if {"206Pb/238U", "207Pb/206Pb"}.issubset(errors):
+        added = sum(
+            (np.where(np.isfinite(frame[r + suffix + "_2e_calibration_fit"]),
+                      frame[r + suffix + "_2e_calibration_fit"], 0.)
+             / frame[r + suffix])**2
+            for r in ("206Pb/238U", "207Pb/206Pb"))
+        base = "207Pb/235U" + suffix
+        errors["207Pb/235U"] = np.sqrt(
+            frame[base + "_2e_with_calibration"]**2 + frame[base]**2 * added)
+        errors["238U/206Pb"] = propagate_reciprocal_uncertainty(
+            frame["206Pb/238U" + suffix], errors["206Pb/238U"])
+    date_functions = {"206Pb/238U": calc_68_date_uncertainty,
+                      "207Pb/235U": calc_75_date_uncertainty,
+                      "207Pb/206Pb": calc_76_date_uncertainty,
+                      "208Pb/232Th": calc_82_date_uncertainty}
+    for ratio, error in errors.items():
+        base = ratio + suffix
+        key = base + "_2e_with_calibration_downhole"
+        extra[key] = error
+        extra[key + "%"] = error / frame[base] * 100
+        age = ratio + "_age"
+        if age not in frame or ratio not in date_functions:
+            continue
+        values = frame[base].to_numpy(dtype=float)
+        valid = np.isfinite(values)
+        if ratio == "207Pb/206Pb":
+            valid &= values > 0
+        date_error = np.full(len(frame), np.nan)
+        date_error[valid] = date_functions[ratio](values[valid], np.asarray(error)[valid])
+        key = age + "_2e_with_calibration_downhole"
+        extra[key] = date_error
+        extra[key + "%"] = date_error / frame[age] * 100
+    result = pd.concat([frame, pd.DataFrame(extra, index=frame.index)], axis=1)
+    result.attrs = dict(frame.attrs)
+    return result
+
+
+def _common_pb_downhole_budget(data, options):
+    """Propagate the explicit extra budget with the same common-Pb equations.
+
+    Evaluate the session-only result first, then retain only new uncertainty
+    columns from the independent downhole-inclusive calculation. No values,
+    flags, selected totals or preferred errors are replaced.
+    """
+    from .isochron import apply_common_pb_corrections
+
+    token = "_2e_with_calibration_downhole"
+    columns = [c for c in data if token in c]
+    session_only = data.drop(columns=columns)
+    result = apply_common_pb_corrections(session_only, **options)
+    inclusive = session_only.copy()
+    for column in columns:
+        legacy = column.replace(token, "_2e_with_calibration")
+        inclusive[legacy] = data[column]
+        # 207/208-method solvers consume the historical session alias.
+        alias = column.replace(token, "_2e")
+        if alias in inclusive:
+            inclusive[alias] = data[column]
+    propagated = apply_common_pb_corrections(inclusive, **options)
+    extra = {c: data[c] for c in columns}
+    for column in propagated:
+        if "_2e_with_calibration" not in column or column in session_only:
+            continue
+        new = column.replace("_2e_with_calibration", token)
+        extra[new] = propagated[column]
+        if not column.endswith("%"):
+            base = column.removesuffix("_2e_with_calibration")
+            extra[new + "%"] = propagated[column] / propagated[base] * 100
+    output = pd.concat([result, pd.DataFrame(extra, index=data.index)], axis=1)
+    output.attrs = dict(result.attrs)
+    return output

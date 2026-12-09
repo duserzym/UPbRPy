@@ -264,7 +264,8 @@ def calc_depth_profile(fractionation_corrected_ratios, session_correction_result
     sweep, this function propagates the raw counting-statistics uncertainty and
     the scalar residual scatter of the session correction. The optional
     calibration_fit mapping adds the whole-primary-spot joint downhole/session
-    jackknife variance. Cross-cycle covariances are not exported.
+    jackknife variance in separate ``*_with_calibration_downhole`` errors.
+    Session-only errors remain unchanged. Cross-cycle covariances are not exported.
 
     Parameters
     ----------
@@ -317,10 +318,6 @@ def calc_depth_profile(fractionation_corrected_ratios, session_correction_result
         if calibration_fit is not None and isotope_ratio in calibration_fit:
             components = calibration_fit[isotope_ratio]
             fit = np.asarray(components['joint'])
-            with_calibration_1sigma = np.where(
-                np.isfinite(fit), np.sqrt(with_calibration_1sigma**2 + fit**2),
-                with_calibration_1sigma,
-            )
             base = isotope_ratio + '_fractionation_corrected'
             for component, token in [('joint', 'calibration_fit'), ('session_only', 'session_fit'),
                                      ('downhole_effect', 'downhole_fit')]:
@@ -660,6 +657,9 @@ def calc_depth_profile(fractionation_corrected_ratios, session_correction_result
     ]
 
     depthpro_ratios.attrs = {}
+    if calibration_fit is not None:
+        from .calibration_fit import _append_downhole_budget
+        return _append_downhole_budget(depthpro_ratios, depth=True)
     return depthpro_ratios
 
 def calc_ratio_mean_and_uncertainty(
@@ -709,8 +709,10 @@ def calc_ratio_mean_and_uncertainty(
     -----
     The analytical branch uses the standard error of the retained plateau
     sweeps. The calibration-inclusive branch adds the scalar session residual
-    scatter in quadrature. The optional calibration_fit mapping adds joint
-    downhole/session jackknife variance once; cross-ratio calibration covariance is not exported.
+    scatter in quadrature. The optional calibration_fit mapping exports joint
+    downhole/session jackknife variance in a separate
+    ``*_with_calibration_downhole`` branch. Cross-ratio calibration covariance
+    is not exported.
     """
     aggregation = normalize_ratio_aggregation_method(ratio_aggregation)
     records = []
@@ -857,8 +859,6 @@ def calc_ratio_mean_and_uncertainty(
             if calibration_fit is not None and isotope_ratio in calibration_fit:
                 components = calibration_fit[isotope_ratio]
                 fit = components['joint'].get(spot_name, np.nan)
-                if np.isfinite(fit):
-                    with_calibration_1sigma = np.sqrt(with_calibration_1sigma**2 + fit**2)
                 for component, token in [('joint', 'calibration_fit'), ('session_only', 'session_fit'),
                                          ('downhole_effect', 'downhole_fit')]:
                     error = 2 * components[component].get(spot_name, np.nan)
@@ -1166,6 +1166,9 @@ def calc_ratio_mean_and_uncertainty(
     final_ratios = final_ratios[first_columns + other_columns]
     final_ratios = final_ratios.sort_values(by='spot_name').reset_index(drop=True)
     final_ratios.attrs = {}
+    if calibration_fit is not None:
+        from .calibration_fit import _append_downhole_budget
+        return _append_downhole_budget(final_ratios)
     return final_ratios
 
 __all__ = [

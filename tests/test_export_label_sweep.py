@@ -31,7 +31,7 @@ def synthetic_workflow_pipeline(key):
             archive.loc[sample] = archive.loc["S513"]
     channels = ("29Si", "44Ca", "49Ti", "202Hg", "204Hg", "206Pb", "207Pb", "208Pb", "232Th", "238U")
     windows, records = [], []
-    for i, sample in enumerate(samples * 2):
+    for i, sample in enumerate(samples * 3):
         name, start = f"{sample}_{i}", i * 20.
         windows.append(dict(spot_names=name, sample=sample, spot_starting_times=start,
             baseline_start_times=start, baseline_end_times=start + 2,
@@ -70,17 +70,22 @@ def synthetic_workflow_pipeline(key):
         archive, config, build_diagnostic_plots=False)
 
 
-def sweep_frames(pipeline, method, depth):
+def sweep_frames(pipeline, method, depth, calibration_fit=False):
     """Yield every written spot/depth frame for the systematic switch product."""
     for decay, u_ratio, long_term, session in SYSTEMATICS:
-        settings = UncertaintySettings(propagate_decay_constants=decay,
+        settings = UncertaintySettings(propagate_calibration_fit=calibration_fit,
+            propagate_decay_constants=decay,
             propagate_u238_u235=u_ratio, long_term_reproducibility_mode=long_term,
             long_term_reproducibility_relative_1s=.001)
         pipeline.update_config(replace(pipeline.config, uncertainty=settings,
             decision=ReductionDecision(common_pb_method=method,
                 include_calibration_uncertainty=session)), invalidate_from=PipelineStage.FINALIZE)
+        # Depth is cached independently of FINALIZE; exercise every budget.
+        pipeline.cache.invalidate(PipelineStage.DEPTH_PROFILE)
         finalized = pipeline.run_finalize()
         profile = pipeline.run_depth_profile() if depth else None
+        if profile is not None:
+            assert profile.attrs["uncertainty_settings"] == settings.to_dict()
         yield "spot", pipeline.run_spot_means()
         tables = build_publication_tables(finalized, depth_profile=profile)
         for name, frame in tables.items():
@@ -92,11 +97,17 @@ def sweep_frames(pipeline, method, depth):
 @pytest.mark.parametrize("key", WORKFLOW_PRESETS)
 @pytest.mark.parametrize("method", ("none", "204", "207", "208"))
 @pytest.mark.parametrize("depth", (False, True))
-def test_workflow_export_label_sweep(key, method, depth):
+@pytest.mark.parametrize("calibration_fit", (False, True), ids=("fit_off", "fit_on"))
+def test_workflow_export_label_sweep(key, method, depth, calibration_fit):
     pipeline = synthetic_workflow_pipeline(key)
-    for context, frame in sweep_frames(pipeline, method, depth):
+    pipeline.update_config(replace(pipeline.config,
+        uncertainty=UncertaintySettings(propagate_calibration_fit=calibration_fit)),
+        invalidate_from=PipelineStage.SESSION)
+    for context, frame in sweep_frames(pipeline, method, depth, calibration_fit):
         exported = export_uncertainty_frame(frame, context=context)
         assert exported.columns.is_unique
+        if calibration_fit and any("_2e_with_calibration" in c for c in frame):
+            assert any("incl_session_downhole" in c or "incl. session + downhole" in c for c in exported)
         restored = restore_uncertainty_names(exported, context=context)
         pd.testing.assert_frame_equal(restored, frame, check_exact=True)
         pd.testing.assert_frame_equal(export_uncertainty_frame(exported, context=context), exported)

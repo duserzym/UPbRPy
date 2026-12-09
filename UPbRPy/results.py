@@ -920,6 +920,8 @@ def finalize_reduction_results(
         )
         if column in selected.columns
     ]
+    concise_columns += [c for c in selected if "_2e_with_calibration_downhole" in c
+                        and c.split("_2e")[0] in {"206Pb/238U", "207Pb/206Pb", "208Pb/232Th"}]
     concise = selected[concise_columns].copy()
     concise.attrs = dict(selected.attrs)
     return FinalizedReduction(
@@ -1123,6 +1125,7 @@ def build_horstwood_table4(finalized, *, include_concentrations=True):
                 for branch, suffix in (
                     ("no_calibration", " 2σ analytical"),
                     ("with_calibration", " 2σ incl. calibration"),
+                    ("with_calibration_downhole", " 2σ incl. session + downhole"),
                 ):
                     uncertainty = next(
                         (
@@ -1130,8 +1133,8 @@ def build_horstwood_table4(finalized, *, include_concentrations=True):
                             for candidate in (
                                 inverse + f"_2e_{branch}",
                                 inverse_base + f"_2e_{branch}",
-                                inverse + "_2e",
-                                inverse_base + "_2e",
+                                *((inverse + "_2e", inverse_base + "_2e")
+                                  if branch != "with_calibration_downhole" else ()),
                             )
                             if candidate in source
                         ),
@@ -1163,6 +1166,10 @@ def build_horstwood_table4(finalized, *, include_concentrations=True):
                 f"{base}_2e",
             ),
         )
+        copy_first(
+            label + " 2σ incl. session + downhole",
+            (direct + "_2e_with_calibration_downhole", f"{base}_2e_with_calibration_downhole"),
+        )
 
     for label, base, inverse in (
         ("206Pb/204Pb", "206Pb/204Pb", None),
@@ -1187,6 +1194,10 @@ def build_horstwood_table4(finalized, *, include_concentrations=True):
         copy_first(
             f"{system} date 2σ incl. calibration (Ma)",
             (age + "_2e_with_calibration", age + "_2e"),
+        )
+        copy_first(
+            f"{system} date 2σ incl. session + downhole (Ma)",
+            (age + "_2e_with_calibration_downhole",),
         )
         copy_first(
             f"{system} date 2σ selected total (Ma)",
@@ -1229,7 +1240,7 @@ def publication_table_notes(tables):
             "Analytical 2σ includes counting statistics, propagated baseline-mean "
             "uncertainty, within-analysis dispersion, and applicable common-Pb "
             "composition uncertainty. The calibration-inclusive branch additionally "
-            "includes session-calibration residual scatter and enabled joint calibration-fit uncertainty."
+            "includes session-calibration residual scatter only; it excludes calibration-fit uncertainty."
         ),
         (
             "Selected-total date uncertainty adds the documented primary reference-value "
@@ -1247,7 +1258,9 @@ def publication_table_notes(tables):
         ),
         (
             "Enabled calibration-fit uncertainty uses a whole-primary-spot joint downhole/session "
-            "jackknife for spot means and depth cycles. Fewer than three primaries or failed "
+            "jackknife for spot means and depth cycles, exported only in incl_session_downhole "
+            "(incl. session + downhole) errors. Session-only columns, selected totals, full "
+            "systematic totals and preferred-date errors are unchanged. Fewer than three primaries or failed "
             "refits yield NaN components and the previous budget. Cross-ratio calibration "
             "covariance is not exported."
         ),
@@ -1505,7 +1518,7 @@ def build_publication_tables(
                 "setting": "uncertainty.with_calibration",
                 "value": (
                     "analytical uncertainty plus session-calibration "
-                    "residual scatter and enabled joint calibration-fit uncertainty"
+                    "residual scatter only; separate incl_session_downhole columns include joint downhole/session fit uncertainty"
                 ),
             },
             {
@@ -1834,7 +1847,13 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                 worksheet.set_column(index, index, width, column_format)
                 column_text = str(column)
                 comment = None
-                if (
+                if ("incl_session_downhole" in column_text or "incl. session + downhole" in column_text):
+                    comment = (
+                        "Two-sigma uncertainty: internal + session residual scatter + joint "
+                        "downhole/session calibration-fit uncertainty. Existing session-only "
+                        "columns, systematic totals and preferred-date errors exclude the fit term."
+                    )
+                elif (
                     column_text.endswith("_2e_no_calibration")
                     or "2σ analytical" in column_text
                 ):
@@ -1849,7 +1868,7 @@ def export_publication_tables(tables, output_path, *, export_settings=None):
                 ):
                     comment = (
                         "Absolute 2SE uncertainty including session calibration "
-                        "residual scatter and enabled joint calibration-fit uncertainty."
+                        "residual scatter only; excludes calibration-fit uncertainty."
                     )
                 elif "2σ selected total" in column_text:
                     comment = (

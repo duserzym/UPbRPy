@@ -1120,6 +1120,12 @@ def apply_common_pb_corrections(
     ratio uncertainties (0.001 for 207Pb/206Pb and 0.002 for 206Pb/208Pb) and
     its 2% relative one-sigma Th/U uncertainty. No ratio covariance is added.
     """
+    if hasattr(data, "columns") and any("_2e_with_calibration_downhole" in str(c) for c in data):
+        options = dict(locals())
+        options.pop("data")
+        from .calibration_fit import _common_pb_downhole_budget
+        return _common_pb_downhole_budget(data, options)
+
     import pandas as pd
 
     if not isinstance(data, pd.DataFrame):

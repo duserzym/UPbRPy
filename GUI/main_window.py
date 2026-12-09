@@ -4071,8 +4071,9 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         self.calibration_fit_uncertainty_check.setToolTip(
             "Downhole-fractionation and calibration-fit uncertainty are treated as systematic "
             "and are not propagated by default. Turn on Propagate calibration-fit uncertainty "
-            "to add them to the session-inclusive budget by refitting downhole and session "
-            "calibration leaving out each primary spot."
+            "to export separate incl_session_downhole errors (internal + session scatter + joint "
+            "downhole/session calibration fit), refitting without each primary spot. Existing "
+            "session-only errors, systematic totals and preferred-date errors stay unchanged."
         )
         self.calibration_fit_uncertainty_check.setChecked(self.session.propagate_calibration_fit)
         self.calibration_fit_uncertainty_check.toggled.connect(self.on_systematic_uncertainty_changed)

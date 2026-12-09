@@ -734,7 +734,22 @@ def build_export_table(pipeline: ReductionPipeline, settings: ExportSettings | N
         notes.append(", ".join(words))
     rows["notes"] = notes
     rows = rows.copy()  # defragment after many column insertions
-    rows, columns = _laser_columns(rows, _catalogue(elements), laser_data, settings)
+    catalogue = list(_catalogue(elements))
+    if config.uncertainty.propagate_calibration_fit:
+        # Add explicit columns only; retain every existing heading and budget.
+        for key in rows:
+            if "_2e_with_calibration_downhole" not in key:
+                continue
+            base = key.split("_2e")[0]
+            pct = key.endswith("%")
+            date = "age" in base
+            label = base.replace("_age", " date").replace("_", " ") + " ±2s"
+            group = "Common-Pb corrected" if "corrected" in base else "Dates" if date else "Isotope ratios"
+            position = max(i for i, c in enumerate(catalogue) if c.group == group) + 1
+            catalogue.insert(position, ExportColumn(key, group, label,
+                "%" if pct else "Ma" if date else "", "pct_2s" if pct else "date_2s" if date else "ratio_68",
+                footnotes=("uncertainty",)))
+    rows, columns = _laser_columns(rows, tuple(catalogue), laser_data, settings)
     for column in columns:
         if column.key not in rows:
             rows[column.key] = np.nan
@@ -1082,7 +1097,7 @@ def build_footnotes(table: ExportTable, pipeline: ReductionPipeline) -> list[Foo
         + "The calibration-inclusive branch additionally includes session-calibration residual scatter. "
         + f"propagate_calibration_fit = {uncertainty.get('propagate_calibration_fit', False)}. "
         + "Downhole-fractionation and calibration-fit uncertainty are treated as systematic and are not propagated by default. "
-        + "Propagate calibration-fit uncertainty adds them to the session-inclusive budget when turned on. "
+        + "Propagate calibration-fit uncertainty exports separate incl_session_downhole (incl. session + downhole) errors when turned on. Existing incl_session errors include internal plus session scatter only; full systematic and selected totals, preferred-date errors and weighted means exclude the fit term and remain unchanged. "
         + "When enabled, the joint whole-primary-spot downhole/session jackknife adds calibration-mean variance once; fewer than three primaries or a failed refit falls back to internal plus session scatter. "
         + "Calibration-fit status: " + ("; ".join(
             f"{ratio}: {record['status']} (primaries {record['primary_counts']})"
