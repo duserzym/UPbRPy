@@ -1,0 +1,194 @@
+# Release notes on main freeze one SHA for tests, build and publication.
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ['release-notes/**']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  QT_QPA_PLATFORM: offscreen
+  PYTHONDONTWRITEBYTECODE: '1'
+  TZ: UTC
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ steps.plan.outputs.sha }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.6'
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python scripts/release_plan.py
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/release-setup
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Full tests (including all release unit tests)
+        run: python scripts/run_tests.py full
+      - name: Version and documentation checks
+        run: |
+          python -m pytest tests/test_package_version.py tests/test_data_model_docs.py -q -p no:cacheprovider
+          python -m mkdocs build --strict --site-dir "$RUNNER_TEMP/manual"
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    outputs:
+      signed: ${{ steps.build.outputs.signed }}
+    env:
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.6'
+      - name: Import certificate or select ad hoc signing
+        id: signing
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          if test -z "$APPLE_CERTIFICATE" || test -z "$APPLE_CERTIFICATE_PASSWORD"; then
+            if test "$PUBLISH" = true; then
+              echo '::error::Publishing requires APPLE_CERTIFICATE (base64 p12) and APPLE_CERTIFICATE_PASSWORD.'
+              exit 1
+            fi
+            echo '::warning::Certificate secrets are missing; this dry run uses ad hoc macOS signing.'
+            echo 'identity=-' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          keychain="$RUNNER_TEMP/release-signing.keychain-db"
+          password=$(openssl rand -hex 32)
+          python -c 'import base64,os,pathlib; pathlib.Path(os.environ["RUNNER_TEMP"], "release-signing.p12").write_bytes(base64.b64decode("".join(os.environ["APPLE_CERTIFICATE"].split()), validate=True))'
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/release-signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          security find-certificate -c 'UPb Lab Code Signing' -p "$keychain" > "$RUNNER_TEMP/release-signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/release-signing.pem"
+          security find-identity -v -p codesigning "$keychain" | grep -F '"UPb Lab Code Signing"'
+          echo 'identity=UPb Lab Code Signing' >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/release-setup
+      - name: Updater signing tools
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cargo install tauri-cli --version '=2.11.4' --locked
+      - name: Build, smoke-test and archive (key required for publishing)
+        id: build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          APPLE_SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
+          PUBLISH: ${{ needs.plan.outputs.publish }}
+        run: python scripts/release_build.py
+      - name: Verify app and unpacked updater identity and version
+        env:
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
+        run: bash scripts/release-verify-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          if-no-files-found: error
+          path: dist/*
+      - name: Delete temporary signing material
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/release-signing.keychain-db"
+          status=0
+          if test -f "$keychain"; then security delete-keychain "$keychain" || status=$?; fi
+          rm -f "$RUNNER_TEMP/release-signing.p12" "$RUNNER_TEMP/release-signing.pem" "$RUNNER_TEMP/release-updater.key"
+          exit "$status"
+
+  publish:
+    needs: [plan, test, macos]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE_SHA: ${{ needs.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/release-setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - name: Verify exact assets, checksums and updater feed again
+        env:
+          SIGNED: ${{ needs.macos.outputs.signed }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if test "$SIGNED" != true; then flags+=(--unsigned); fi
+          python scripts/release_assets.py "${flags[@]}"
+      - name: Release notes and contributors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release_body.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ needs.plan.outputs.version }}
+          if-no-files-found: error
+          path: |
+            dist/*
+            release-body.md
+      - name: Publish complete draft and verify live feed
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release_publish.py

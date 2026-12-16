@@ -1,0 +1,27 @@
+{
+  "zip_checksum": false,
+  "source_dir": ".",
+  "explicit_build_dirs": true,
+  "zip_platform": "macOS-arm64",
+  "extras": [
+    "gui",
+    "build",
+    "database",
+    "notebook",
+    "docs"
+  ],
+  "extra_requirements": [
+    "pytest",
+    "pillow",
+    "cairosvg",
+    "selenium"
+  ],
+  "repo": "duserzym/UPbRPy",
+  "app": "UPbRPy Studio",
+  "title": "UPbRPy Studio",
+  "executable": "UPbRPy Studio",
+  "archive_prefix": "UPbRPy-Studio",
+  "zip_prefix": "UPbRPy-Studio",
+  "updater_package": "GUI",
+  "build_root_env": "UPBRPY_BUILD_ROOT"
+}

@@ -1,0 +1,19 @@
+name: Release Python environment
+description: Match the local macOS arm64 build interpreter and dependency constraints.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.14.6'
+        cache: pip
+        cache-dependency-path: |
+          .github/release-constraints.txt
+          pyproject.toml
+    - name: Install constrained build and test dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(uname -m)" = arm64
+        python -m pip install -c .github/release-constraints.txt setuptools wheel
+        python -m pip install --no-build-isolation -c .github/release-constraints.txt -e '.[gui,build,database,notebook,docs]' 'pytest' 'pillow' 'cairosvg' 'selenium'

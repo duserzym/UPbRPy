@@ -33,8 +33,9 @@ in the reference library, and Studio opens projects as tabs
 - Real data stays on the laptop. Do not add large files; the repository holds
   code and small fixtures only. Do not create package stores, virtual
   environments, caches or build output inside the repository.
-- Do not add or change GitHub Actions triggers. CI runs only on `v*` tags and
-  `workflow_dispatch`.
+- **CI stays quiet.** Workflows run on `v*` tags, `workflow_dispatch`,
+  and a push to `main` that changes `release-notes/`. Never add
+  pull-request triggers. Ordinary pushes stay quiet.
 - The engine in `UPbRPy/` stays free of Qt, HTTP and database code.
 - Existing tests must keep passing unchanged. Add tests for what you build
   under `tests/`.
