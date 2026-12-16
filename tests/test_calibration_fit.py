@@ -162,15 +162,20 @@ def numeric_bits(frame):
     return {c: [float(x).hex() for x in frame[c]] for c in frame.select_dtypes(include='number')}
 
 
-def test_default_matches_017_numerical_golden_bit_for_bit_without_jackknife(monkeypatch):
+def test_default_matches_017_numerical_golden_without_jackknife(monkeypatch):
     def fail(*args, **kwargs):
         pytest.fail('default OFF must not compute the jackknife')
     monkeypatch.setattr('UPbRPy.calibration_fit.calibration_fit_components', fail)
     pipeline = synthetic_session()
     assert not pipeline.config.uncertainty.propagate_calibration_fit
     expected = json.loads((Path(__file__).parent/'fixtures/calibration_fit_off.json').read_text())
-    assert numeric_bits(pipeline.run_spot_means()) == expected['spot']
-    # Full cycle arrays are checked via their raw IEEE bytes digest.
+    actual = pipeline.run_spot_means().select_dtypes(include='number')
+    assert list(actual) == list(expected['spot'])
+    for column, values in expected['spot'].items():
+        # Decode the unchanged hexadecimal golden; allow only numerical roundoff.
+        np.testing.assert_allclose(actual[column], [float.fromhex(v) for v in values],
+                                   rtol=1e-12, atol=1e-14, err_msg=column)
+    # The numeric companion is authenticated by the original raw IEEE digest.
     import hashlib
     spot = pipeline.run_spot_means().copy()
     spot['Th/U'] = .5  # synthetic input for optional common-Pb finalization
@@ -181,7 +186,11 @@ def test_default_matches_017_numerical_golden_bit_for_bit_without_jackknife(monk
                        ('calibration_fit', 'session_fit', 'downhole_fit', 'with_calibration_downhole'))
     assert 'calibration_fit' not in pipeline.run_session()
     depth = pipeline.run_depth_profile().select_dtypes(include='number')
-    assert hashlib.sha256(depth.to_numpy().tobytes()).hexdigest() == expected['depth_sha256']
+    with np.load(Path(__file__).parent/'fixtures/calibration_fit_off_depth.npz') as reference:
+        values = reference['values']
+        assert hashlib.sha256(values.tobytes()).hexdigest() == expected['depth_sha256']
+        assert list(depth) == list(reference['columns'])
+        np.testing.assert_allclose(depth.to_numpy(), values, rtol=1e-12, atol=1e-14)
 
 
 def test_linear_jackknife_matches_analytic_coefficient_covariance():

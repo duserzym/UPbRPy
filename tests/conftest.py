@@ -301,6 +301,9 @@ def pytest_make_collect_report(collector):
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item, nextitem):
+    current = os.environ.get("UPBRPY_TEST_CURRENT")
+    if current:
+        Path(current).write_text(item.nodeid + " (setup/call/teardown)")
     if _recorder is not None:
         _recorder.start_file(item.path)
     return (yield)
@@ -308,6 +311,11 @@ def pytest_runtest_protocol(item, nextitem):
 
 def pytest_sessionfinish(session, exitstatus):
     global _recorder
+    current = os.environ.get("UPBRPY_TEST_CURRENT")
+    if current:
+        path = Path(current)
+        previous = path.read_text() if path.exists() else "unknown"
+        path.write_text("session teardown after " + previous)
     # The app's quit path waits for update/standards threads (aboutToQuit),
     # but tests never run app.exec(). PySide's exit cleanup can then destroy
     # a still-running QThread before GUI.updater's atexit wait, and Qt aborts

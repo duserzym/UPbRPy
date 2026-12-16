@@ -50,7 +50,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +65,7 @@ jobs:
         with:
           node-version: 26
       - name: Full tests (including all release unit tests)
-        run: python scripts/run_tests.py full
+        run: python scripts/run_tests.py full --workers 1 --matrix-count 3 --matrix-index ${{ matrix.shard }} --chunk-timeout 300
       - name: Version and documentation checks
         run: |
           python -m pytest tests/test_package_version.py tests/test_data_model_docs.py -q -p no:cacheprovider

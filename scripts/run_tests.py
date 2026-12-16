@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -265,7 +266,8 @@ def merge_test_maps(folder: Path, commit: str, root: Path = ROOT) -> None:
     print(f"Runtime test map refreshed: {path} ({len(tests)} test files)")
 
 def make_plan(files: list[str], weights: dict[str, float], workers: int, exclude_slow: set[str]) -> list[Chunk]:
-    threshold = sum(weights.get(p, 1.0) for p in files) / workers / 2 or 1.0
+    # Heavy files must stay bounded even when a hosted runner has one worker.
+    threshold = min(60.0, sum(weights.get(p, 1.0) for p in files) / workers / 2) or 1.0
     chunks = []
     small = defaultdict(list)
     isolated = []
@@ -303,6 +305,37 @@ def make_plan(files: list[str], weights: dict[str, float], workers: int, exclude
     return sorted(chunks, key=lambda chunk: -chunk.seconds) + sorted(isolated, key=lambda chunk: -chunk.seconds)
 
 
+def matrix_shards(plan: list[Chunk], count: int) -> list[list[Chunk]]:
+    """Balance complete chunks deterministically without changing local FULL."""
+    shards = [[] for _ in range(count)]
+    seconds = [0.0] * count
+    for chunk in sorted(plan, key=lambda chunk: -chunk.seconds):
+        index = min(range(count), key=lambda index: (seconds[index], index))
+        shards[index].append(chunk)
+        seconds[index] += chunk.seconds
+    return shards
+
+
+def run_bounded(command, *, env, log: Path, timeout: float) -> int:
+    """Bound the whole worker process group, including subprocesses and teardown."""
+    with log.open("w") as output:
+        process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # Kill descendants too: a hung child must not survive its pytest chunk.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            current = Path(env["UPBRPY_TEST_CURRENT"])
+            running = current.read_text() if current.exists() else "collection/startup"
+            output.write(f"\nTIMEOUT after {timeout:g} s; running: {running}\n")
+            return 124
+
+
 def environment() -> dict[str, str]:
     env = os.environ.copy()
     env.setdefault("UPBRPY_BLOCK_IMPORTS", "requests,keyring")
@@ -338,7 +371,7 @@ def junit_results(path: Path) -> tuple[Counter, list[tuple[str, str]]]:
     return counts, failures
 
 
-def run_plan(plan: list[Chunk], workers: int, tier: str) -> int:
+def run_plan(plan: list[Chunk], workers: int, tier: str, chunk_timeout: float = 300, *, partial: bool = False) -> int:
     start = time.monotonic()
     folder = Path(tempfile.mkdtemp(prefix=f"upbrpy-{tier}-"))
     env = environment()
@@ -352,13 +385,25 @@ def run_plan(plan: list[Chunk], workers: int, tier: str) -> int:
         paths = sorted({path for chunk in plan if chunk.exclude_slow == exclude for path in chunk.paths})
         report = folder / f"collect-{exclude}.json"
         collect_env = {**env, "UPBRPY_TEST_COLLECTION": str(report)}
-        result = subprocess.run(pytest_command(paths) + (["-m", "not slow"] if exclude else []) + ["--collect-only"], cwd=ROOT, env=collect_env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        (folder / f"collect-{exclude}.log").write_text(result.stdout)
-        if result.returncode not in (0, 5) or not report.exists():
-            print(result.stdout[-8000:])
-            print(f"Collection failed. Logs: {folder}")
+        log = folder / f"collect-{exclude}.log"
+        code = run_bounded(pytest_command(paths) + (["-m", "not slow"] if exclude else []) + ["--collect-only"],
+                           env={**collect_env, "UPBRPY_TEST_CURRENT": str(folder / "collect-current.txt")},
+                           log=log, timeout=chunk_timeout)
+        if code not in (0, 5) or not report.exists():
+            print(log.read_text()[-8000:], flush=True)
+            print(f"Collection failed. Logs: {folder}", flush=True)
             return 1
-        expected.update(json.loads(report.read_text()))
+        collected = json.loads(report.read_text())
+        if partial:
+            # A heavy file's modulo chunks can belong to different matrix jobs.
+            # Audit only this job's assigned positions, not the whole file.
+            for chunk in plan:
+                if chunk.exclude_slow == exclude:
+                    nodeids = [nodeid for nodeid in collected
+                               if nodeid.partition("::")[0] in chunk.paths]
+                    expected.update(nodeids[chunk.shard_index::chunk.shard_count])
+        else:
+            expected.update(collected)
     print(f"Collected {sum(expected.values())} tests; {len(plan)} chunks, {workers} workers.", flush=True)
 
     def run(index: int, chunk: Chunk):
@@ -366,14 +411,18 @@ def run_plan(plan: list[Chunk], workers: int, tier: str) -> int:
         log = folder / f"chunk-{index}.log"
         report = folder / f"chunk-{index}.json"
         xml = folder / f"chunk-{index}.xml"
-        with log.open("w") as output:
-            result = subprocess.run(pytest_command(chunk.paths) + chunk.flags() + [f"--junitxml={xml}", "-o", "junit_logging=all", "-o", "junit_log_passing_tests=false"], cwd=ROOT, env={**env, "UPBRPY_TEST_COLLECTION": str(report), **({"UPBRPY_TEST_MAP_DIR": str(map_folder)} if tier == "full" else {})}, stdout=output, stderr=subprocess.STDOUT)
-        return index, result.returncode, time.monotonic() - before, log, report, xml
+        current = folder / f"chunk-{index}-current.txt"
+        current.write_text("collection/startup")
+        print(f"Starting chunk-{index}: {' '.join(chunk.paths)} {' '.join(chunk.flags())}", flush=True)
+        code = run_bounded(pytest_command(chunk.paths) + chunk.flags() + [f"--junitxml={xml}", "-o", "junit_logging=all", "-o", "junit_log_passing_tests=false"],
+                           env={**env, "UPBRPY_TEST_COLLECTION": str(report), "UPBRPY_TEST_CURRENT": str(current),
+                                **({"UPBRPY_TEST_MAP_DIR": str(map_folder)} if tier == "full" else {})},
+                           log=log, timeout=chunk_timeout)
+        return index, code, time.monotonic() - before, log, report, xml
 
     totals, actual, failed, finished = Counter(), Counter(), False, 0
     reports_complete = True
     completed = True
-    failure_details = []
 
     def record(result):
         nonlocal failed, finished, reports_complete, completed
@@ -397,9 +446,10 @@ def run_plan(plan: list[Chunk], workers: int, tier: str) -> int:
         bad = code not in (0, 5) or counts["failed"] or counts["errors"]
         failed |= bool(bad)
         print(f"[{finished}/{len(plan)}] chunk-{index}: {'FAIL' if bad else 'OK'} {elapsed:.1f} s ({', '.join(f'{key}={value}' for key, value in counts.items()) or 'empty shard'})", flush=True)
-        failure_details.extend(failures)
         if bad and not failures:
-            failure_details.append((f"chunk-{index}", "\n".join(log.read_text(errors="replace").splitlines()[-35:])))
+            failures.append((f"chunk-{index}", "\n".join(log.read_text(errors="replace").splitlines()[-35:])))
+        for nodeid, output in failures:
+            print(f"\n{nodeid}\n{output}\n", flush=True)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(run, index, chunk) for index, chunk in enumerate(plan) if not chunk.isolated]
@@ -416,10 +466,8 @@ def run_plan(plan: list[Chunk], workers: int, tier: str) -> int:
         print(f"Missing: {list((expected - actual).elements())[:20]}; extra: {list((actual - expected).elements())[:20]}")
     failed |= bool(totals["failed"] or totals["errors"])
     print("Totals: " + ", ".join(f"{name}={totals[name]}" for name in ("passed", "failed", "skipped", "errors")))
-    for nodeid, output in failure_details:
-        print(f"\n{nodeid}\n{output}\n")
     print(f"Wall time: {time.monotonic() - start:.1f} s. Logs and JUnit XML: {folder}", flush=True)
-    if tier == "full" and completed and reports_complete and actual == expected:
+    if tier == "full" and not partial and completed and reports_complete and actual == expected:
         records = list(map_folder.glob("*.json"))
         if len(records) == len(plan):
             merge_test_maps(map_folder, commit)
@@ -429,7 +477,7 @@ def run_plan(plan: list[Chunk], workers: int, tier: str) -> int:
         overhead = sum(s["callback_seconds"] for s in stats)
         wall = sum(s["session_seconds"] for s in stats)
         print(f"Recording callbacks: {overhead:.3f} s / {wall:.1f} process s ({100 * overhead / wall if wall else 0:.2f}%). Includes audit and restart work; excludes interpreter dispatch.")
-    if tier == "full":
+    if tier == "full" and not partial:
         LAST_FULL.write_text(json.dumps({"folder": str(folder), "complete": reports_complete and actual == expected}) + "\n")
     return int(failed)
 
@@ -469,7 +517,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--changed", nargs="+", metavar="FILE[:LINE|QUALNAME]", help="replace git discovery with synthetic changed files or targets")
     parser.add_argument("--list", action="store_true", help="print selection and chunks without running pytest")
     parser.add_argument("--update-durations", nargs="?", const="", metavar="FILE", help="rewrite weights from pytest duration text, or last full JUnit XML when FILE is omitted")
+    parser.add_argument("--matrix-index", type=int, default=0, help="Zero-based CI matrix shard")
+    parser.add_argument("--matrix-count", type=int, default=1, help="Number of balanced CI shards")
+    parser.add_argument("--chunk-timeout", type=float, default=300, help="Maximum seconds per collection/pytest chunk")
     args = parser.parse_args(argv)
+    if args.matrix_count < 1 or not 0 <= args.matrix_index < args.matrix_count:
+        parser.error("require --matrix-count >= 1 and 0 <= --matrix-index < --matrix-count")
+    if not math.isfinite(args.chunk_timeout) or args.chunk_timeout <= 0:
+        parser.error("--chunk-timeout must be finite and positive")
+    if args.matrix_count > 1 and args.tier != "full":
+        parser.error("matrix sharding is only supported for full")
     if args.workers < 1:
         parser.error("--workers must be positive")
     if args.update_durations is not None:
@@ -496,12 +553,15 @@ def main(argv: list[str] | None = None) -> int:
     weights = json.loads(DURATIONS.read_text()) if DURATIONS.exists() else {}
     excluded = set(selected).difference(split_change(p)[0] for p in changed) if args.tier == "quick" else set()
     plan = make_plan(list(selected), weights, args.workers, excluded)
+    if args.matrix_count > 1:
+        plan = matrix_shards(plan, args.matrix_count)[args.matrix_index]
+        print(f"Matrix shard {args.matrix_index + 1}/{args.matrix_count}", flush=True)
     if args.list:
         for index, chunk in enumerate(plan):
             print(f"chunk-{index}: {chunk.seconds:.1f} s expected: {' '.join(chunk.paths)} {' '.join(chunk.flags())}{' [quiet phase]' if chunk.isolated else ''}")
         print(f"{len(plan)} chunks on {args.workers} workers; {sum(c.seconds for c in plan):.1f} s expected test time.")
         return 0
-    return run_plan(plan, args.workers, args.tier)
+    return run_plan(plan, args.workers, args.tier, args.chunk_timeout, partial=args.matrix_count > 1)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@
   "tests/test_excel_parity_results.py": 1.0,
   "tests/test_export_dialog.py": 6.27,
   "tests/test_export_footnotes.py": 1.0,
+  "tests/test_export_label_sweep.py": 920.0,
   "tests/test_export_summary_gui.py": 1.0,
   "tests/test_export_table.py": 1.0,
   "tests/test_export_vs_upbr26plus.py": 1.0,

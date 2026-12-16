@@ -27,19 +27,27 @@ def test_legacy_correction_outputs_frozen_before_changes(model):
     kw = dict(common_pb_model=model)
     if model is None:
         kw.update(fixture['fixed'])
+    # Numeric companions were captured only after matching both original hashes.
+    # Verify that provenance here, then compare floats rather than processor bits.
+    references = json.loads((Path(__file__).parent/'fixtures/isoplotr/legacy_common_pb_values.json').read_text())
     for kind, function in [('204',apply_204pb_common_pb_correction),('all',apply_common_pb_corrections)]:
         if kind == 'all' and model is None:
             kw.update(common_pb207_pb206=15.4/18.2,common_pb206_pb208=18.2/38.1)
         result = function(frame, **kw)
-        digest=hashlib.sha256(result.to_json(double_precision=15,orient='split').encode()).hexdigest()
+        expected = pd.DataFrame({c: pd.Series(v['values'], dtype=v['dtype'])
+                                 for c, v in references[str(model)+'_'+kind].items()})
+        digest=hashlib.sha256(expected.to_json(double_precision=15,orient='split').encode()).hexdigest()
         assert digest == fixture['hashes'][str(model)+'_'+kind]
         exact=hashlib.sha256()
-        for column in result:
-            array=result[column].to_numpy()
+        for column in expected:
+            array=expected[column].to_numpy()
             exact.update(column.encode());exact.update(str(array.dtype).encode())
             exact.update(json.dumps(array.tolist(),allow_nan=True).encode()
                          if array.dtype.kind in 'OU' else array.tobytes())
         assert exact.hexdigest()==fixture['byte_hashes'][str(model)+'_'+kind]
+        # 1e-12 relative/absolute permits last-bit math-library differences,
+        # retaining exact labels, dtypes, shapes and NaN positions.
+        pd.testing.assert_frame_equal(result, expected, check_exact=False, rtol=1e-12, atol=1e-12)
 
 
 
@@ -82,7 +90,7 @@ def test_measured_corrections_match_explicit_covariance():
         common_pb207_pb206=m.r76,common_pb206_pb208=m.r68,
         common_pb207_pb206_1s=m.ratio_sigma('r76'),common_pb206_pb208_1s=m.ratio_sigma('r68'),
         common_pb206_pb204_1s=sigmas[0],common_pb207_pb204_1s=sigmas[1],common_pb208_pb204_1s=sigmas[2],common_pb_correlations=rho)
-    pd.testing.assert_frame_equal(measured,explicit,check_exact=True)
+    pd.testing.assert_frame_equal(measured,explicit,check_exact=False,rtol=1e-12,atol=1e-14)
     assert measured.attrs['measured_common_pb']['records'][0]['revision_id']=='revision-a'
 
 

@@ -221,3 +221,110 @@ def test_recording_only_repository_paths_and_file_resets(tmp_path):
     assert "docs/example.txt" in data["tests/test_one.py"]["files"]
     for entry in data.values():
         assert all(not Path(p).is_absolute() and ".." not in Path(p).parts and ".git" not in Path(p).parts and "__pycache__" not in Path(p).parts and p not in {"docs/link.txt", "docs/not-opened.txt"} for p in entry["files"])
+
+
+@pytest.mark.parametrize("workers", [1, 4, 8])
+def test_matrix_shards_cover_every_full_test_once(workers):
+    """All real files and every modulo position occur exactly once across CI."""
+    from collections import Counter
+    from fractions import Fraction
+
+    files = runner.test_files()
+    plan = runner.make_plan(files, json.loads(runner.DURATIONS.read_text()), workers, set())
+    assert max(chunk.seconds for chunk in plan) <= 60
+    shards = runner.matrix_shards(plan, 3)
+    assert Counter(chunk for shard in shards for chunk in shard) == Counter(plan)
+    coverage = Counter()
+    for shard in shards:
+        for chunk in shard:
+            assert not chunk.exclude_slow
+            for path in chunk.paths:
+                coverage[path] += Fraction(1, chunk.shard_count)
+    assert coverage == Counter(dict.fromkeys(files, 1))
+    # Exercise empty, singleton and parametrized-sized collections through all
+    # intra-file modulo positions as well as the outer matrix assignment.
+    for size in (0, 1, 17):
+        actual = Counter()
+        for shard in shards:
+            for chunk in shard:
+                for path in chunk.paths:
+                    actual.update((path, i) for i in range(size)
+                                  if i % chunk.shard_count == chunk.shard_index)
+        assert actual == Counter((path, i) for path in files for i in range(size))
+    totals = [sum(chunk.seconds for chunk in shard) for shard in shards]
+    assert max(totals) - min(totals) <= max(chunk.seconds for chunk in plan)
+
+
+def test_chunk_timeout_kills_descendants_and_names_running_test(tmp_path, monkeypatch):
+    import os
+    import signal
+
+    signals = []
+    killpg = os.killpg
+    def kill_group(group, sig):
+        signals.append((group, sig))
+        killpg(group, sig)
+    monkeypatch.setattr(os, "killpg", kill_group)
+    current = tmp_path / "current.txt"
+    log = tmp_path / "chunk.log"
+    child_pid = tmp_path / "child.pid"
+    code = """
+import os, subprocess, sys, time
+from pathlib import Path
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+Path(sys.argv[1]).write_text(str(os.getpgid(child.pid)))
+Path(os.environ['UPBRPY_TEST_CURRENT']).write_text('tests/test_example.py::test_stalled (call)')
+while True: time.sleep(1)
+"""
+    result = runner.run_bounded([sys.executable, "-c", code, str(child_pid)],
+        env={**os.environ, "UPBRPY_TEST_CURRENT": str(current)}, log=log, timeout=1)
+    assert result == 124
+    assert 'TIMEOUT after 1 s; running: tests/test_example.py::test_stalled (call)' in log.read_text()
+    # The spawned descendant shares the process group that received SIGKILL.
+    assert signals == [(int(child_pid.read_text()), signal.SIGKILL)]
+
+
+def test_chunk_failure_is_printed_before_the_next_quiet_chunk(monkeypatch, capsys):
+    """A later stalled chunk cannot hide an earlier completed failure."""
+    paths = ('tests/test_first.py', 'tests/test_second.py')
+    ids = [path + '::test_case' for path in paths]
+    def bounded(command, *, env, log, timeout):
+        report = Path(env['UPBRPY_TEST_COLLECTION'])
+        log.write_text('worker output')
+        if '--collect-only' in command:
+            report.write_text(json.dumps(ids))
+            return 0
+        second = paths[1] in command
+        if second:
+            assert 'tests/test_first.py::test_case' in capsys.readouterr().out
+        index = int(second)
+        report.write_text(json.dumps([ids[index]]))
+        xml = Path(next(arg.split('=', 1)[1] for arg in command if arg.startswith('--junitxml=')))
+        failure = '' if second else '<failure>synthetic failure detail</failure>'
+        xml.write_text(f'<testsuite><testcase classname="{paths[index][:-3].replace("/", ".")}" name="test_case">{failure}</testcase></testsuite>')
+        return 0 if second else 1
+    monkeypatch.setattr(runner, 'run_bounded', bounded)
+    plan = [runner.Chunk((path,), 1, isolated=True) for path in paths]
+    assert runner.run_plan(plan, 1, 'quick') == 1
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_partial_matrix_audit_expects_only_assigned_modulo_positions(monkeypatch, index):
+    """A matrix job must not demand another job's part of a heavy file."""
+    path = 'tests/test_example.py'
+    ids = [path + f'::test_case[{i}]' for i in range(17)]
+    def bounded(command, *, env, log, timeout):
+        report = Path(env['UPBRPY_TEST_COLLECTION'])
+        log.write_text('worker output')
+        collecting = '--collect-only' in command
+        kept = ids if collecting else ids[index::3]
+        report.write_text(json.dumps(kept))
+        if not collecting:
+            xml = Path(next(arg.split('=', 1)[1] for arg in command if arg.startswith('--junitxml=')))
+            xml.write_text('<testsuite>' + ''.join(
+                f'<testcase classname="tests.test_example" name="{nodeid.split("::")[1]}"/>'
+                for nodeid in kept) + '</testsuite>')
+        return 0
+    monkeypatch.setattr(runner, 'run_bounded', bounded)
+    plan = [runner.Chunk((path,), 1, shard_index=index, shard_count=3)]
+    assert runner.run_plan(plan, 1, 'quick', partial=True) == 0

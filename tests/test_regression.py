@@ -7,6 +7,7 @@ Isoplot.jl test suite (two-analysis intercepts).
 """
 
 from __future__ import annotations
+import os
 
 import time
 
@@ -296,7 +297,9 @@ def test_bootstrap_is_reproducible_and_fast():
     np.testing.assert_array_equal(first.lower_ma, second.lower_ma)
     assert first.seed == 5 and first.n_resamples == 2000
     assert first.converged.mean() > 0.99
-    assert elapsed < 1.0  # about 0.02 s on an M4 Pro
+    # Shared GitHub-hosted CPUs do not give stable wall-clock bounds.
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        assert elapsed < 1.0  # about 0.02 s on an M4 Pro
     record = fit_record(fit, first)
     assert record["bootstrap_seed"] == 5 and record["bootstrap_resamples"] == 2000
 

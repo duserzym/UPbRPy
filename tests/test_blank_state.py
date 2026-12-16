@@ -1,4 +1,5 @@
 """A new reduction contains no acquisition or example data."""
+import os
 
 from pathlib import Path
 import time
@@ -116,7 +117,9 @@ def test_blank_navigation_has_no_data_or_redraw(window, app, monkeypatch, capsys
         reduction.restore_default_main_view()
         assert_blank(reduction)
     assert not calls
-    assert max(durations) < 0.25
+    # Shared GitHub-hosted CPUs do not give stable wall-clock bounds.
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        assert max(durations) < 0.25
     assert "Traceback" not in capsys.readouterr().err
     assert "Traceback" not in reduction.log_view.toPlainText()
     assert not reduction._plot_control_overlay_timer.isActive()

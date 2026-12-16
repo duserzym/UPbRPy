@@ -62,12 +62,15 @@ matter. New or changed tests always run even without prior map entries.
 FULL runs every test, including slow tests. Both tiers use independent pytest
 processes, without pytest-xdist. The default worker count is the smaller of 8
 and the CPU count minus 4, with a minimum of 1. Files heavier than half the
-expected per-worker load are split by collection position modulo shard count.
+expected per-worker load (capped at 60 s) are split by collection position
+modulo shard count. This also bounds expensive files with one CI worker.
 Small files are grouped into chunks of about 20–30 s. Chunks run largest first
 on a dynamic queue. A separate unsharded collection verifies exact node coverage.
 Files containing `isolated` tests run one at a time after the parallel queue
 drains. These tests assert wall-clock UI latency; concurrent CPU load can exceed
-their limits. Their assertions and limits remain unchanged.
+their limits. On GitHub-hosted runners (`GITHUB_ACTIONS=true`), only wall-clock
+threshold assertions are omitted; functional, paint and bounded-work assertions
+still run. Timing limits remain asserted everywhere else.
 Each process uses offscreen Qt, temporary Qt settings and autosave folders, and
 blocks requests/keyring imports unless `UPBRPY_BLOCK_IMPORTS` is already set.
 
@@ -111,8 +114,25 @@ rows by file; files absent from the text receive 1 s. JUnit durations include
 those phases by default. Timing files contain seconds, rounded to 0.01 s.
 
 Each run prints selected files, chunk progress, JUnit totals and wall time.
-Failures print node IDs and the last 25 lines of their captured output. Logs,
+Failures print node IDs and the last 25 lines of their captured output as soon
+as each chunk finishes. Each collection and worker has a 300 s limit
+(`--chunk-timeout` overrides it); timeout kills the process group and names the
+active test, including stalls in teardown. Logs,
 collection manifests and JUnit files remain in the printed temporary directory,
 including failed chunks. The latest FULL run's location is recorded in a small
 checkout-specific file in the system temporary directory. Missing reports,
 collection mismatches, pytest failures and subprocess errors return status 1.
+
+The release workflow runs three balanced matrix shards. To reproduce them:
+
+```sh
+for shard in 0 1 2; do
+  .venv/bin/python scripts/run_tests.py full --workers 1 --matrix-count 3 --matrix-index "$shard" --chunk-timeout 300
+done
+```
+
+Chunks are assigned largest first to the lightest shard. Their existing
+collection-modulo splits are preserved, so the union runs every test once.
+Each shard audits its own collection; partial runs never replace the complete
+runtime map or the last-full duration source. The publish job requires the
+entire test matrix. The usual local `make test` command remains unchanged.
