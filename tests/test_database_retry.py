@@ -182,7 +182,7 @@ def test_stop_keeps_scratch_until_inflight_upload_settles_and_ignores_success(ca
 
     def upload(*args, **kwargs):
         entered.set()
-        assert release.wait(5)
+        assert release.wait(120)
         return RESULT
 
     case.fake.submit_reduction.side_effect = upload

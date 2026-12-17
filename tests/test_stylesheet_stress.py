@@ -10,6 +10,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 
 from GUI.icon import build_app_icon
@@ -21,9 +22,7 @@ FIXTURE = Path(__file__).parent / "fixtures/qtegra/Zircon_demo"
 
 
 def process_deletes(app):
-    for _ in range(3):
-        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.fixture(scope="module")

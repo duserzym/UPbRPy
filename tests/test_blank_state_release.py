@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtTest, QtWidgets
 
 from GUI import main_window
@@ -22,7 +23,7 @@ def app():
 
 
 def wait_idle(app, reduction):
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         app.processEvents()
         if reduction._active_worker is None:
@@ -135,8 +136,7 @@ def test_session_overview_scales_to_data_after_blank_state(app, shell):
     reduction = shell.active_reduction
     reduction.load_experiment_directory(str(RICH), background=True, offer_restore=False)
     wait_idle(app, reduction)
-    for _ in range(20):
-        app.processEvents()
+    settle_ui(app)
     overview = reduction.session_overview_plot
     (curve,) = overview.plot_item.listDataItems()
     low, high = overview.plot_item.vb.viewRange()[1]

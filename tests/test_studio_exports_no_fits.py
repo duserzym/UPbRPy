@@ -104,7 +104,7 @@ def test_results_export_omits_live_fits_and_project_save_retains_them(
     finally:
         for panel in review.fit_panels.values():
             panel.fit_button.setChecked(False)
-        QtCore.QThreadPool.globalInstance().waitForDone(10000)
+        QtCore.QThreadPool.globalInstance().waitForDone(120000)
 
 
 @pytest.mark.parametrize("kind", ["spot", "depth"])

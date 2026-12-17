@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,8 +64,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - name: Native library for vector PDF tests
+        run: brew install cairo
       - name: Full tests (including all release unit tests)
-        run: python scripts/run_tests.py full --workers 1 --matrix-count 3 --matrix-index ${{ matrix.shard }} --chunk-timeout 300
+        run: |
+          # Set here, not through GITHUB_ENV: macOS drops DYLD_ variables when
+          # it starts the system bash.
+          export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib:/usr/local/lib:/usr/lib"
+          python -c 'import cairosvg'
+          python scripts/run_tests.py full --workers 1 --matrix-count 4 --matrix-index ${{ matrix.shard }} --chunk-timeout 600
       - name: Version and documentation checks
         run: |
           python -m pytest tests/test_package_version.py tests/test_data_model_docs.py -q -p no:cacheprovider
@@ -179,7 +186,7 @@ jobs:
           set -euo pipefail
           flags=()
           if test "$SIGNED" != true; then flags+=(--unsigned); fi
-          python scripts/release_assets.py "${flags[@]}"
+          python scripts/release_assets.py ${flags[@]+"${flags[@]}"}
       - name: Release notes and contributors
         env:
           GH_TOKEN: ${{ github.token }}

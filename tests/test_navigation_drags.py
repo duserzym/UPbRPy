@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui, wait_until
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtTest import QTest
 import pyqtgraph as pg
@@ -21,8 +22,7 @@ def app():
 
 
 def settle(app):
-    for _ in range(12):
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.fixture
@@ -45,7 +45,6 @@ def window(app, monkeypatch):
     window.trace_plot.set_x_window((0, 45))
     window.session_overview_plot.show_series(frame, "238U", "#6177a2", (0, 45))
     settle(app)
-    QTest.qWait(60)
     yield window
     window.has_unsaved_changes = lambda: False
     shell.close()
@@ -113,8 +112,7 @@ def test_overview_drag_coalesces_and_defers_heavy_work(window, app, monkeypatch)
         assert overview._region_dragging
         overview._on_mouse_moved((overview.plot_item.vb.mapViewToScene(QtCore.QPointF(1, 1000)),))
         before = len(applications)
-        app.processEvents()
-        app.processEvents()
+        wait_until(app, lambda: len(applications) == before + 1)
         assert len(applications) == before + 1
         assert paints.count <= 1
         assert trace.visible_x_range() == pytest.approx(region.getRegion())
@@ -122,11 +120,13 @@ def test_overview_drag_coalesces_and_defers_heavy_work(window, app, monkeypatch)
                    for item in trace._series_items.values())
         assert not fits and not data_calls and not labels and not tooltips
     # A pause while the mouse remains down must not run an idle y fit/glyph rebuild.
-    QTest.qWait(70)
+    assert not window._overview_y_fit_timer.isActive()
+    assert not trace._measurement_refresh_timer.isActive()
+    settle(app)
     assert not fits and not data_calls and not labels
     region.mouseDragEvent(RegionDrag(3500, finish=True))
-    settle(app)
-    QTest.qWait(100)
+    wait_until(app, lambda: fits == [True] and not trace._navigation_active
+               and bool(labels) and len(data_calls) == len(trace._measurement_layers))
     assert fits == [True]
     assert trace.visible_x_range() == pytest.approx(region.getRegion())
     assert not trace._navigation_active and not overview._region_dragging
@@ -145,9 +145,9 @@ def test_set_region_bursts_use_latest_bounds_once_per_turn(window, app, monkeypa
     for start in range(100, 150):
         region.setRegion((start, start + 45))
     assert calls == []
-    app.processEvents()
+    wait_until(app, lambda: calls == [(149., 194.)])
     assert calls == [(149., 194.)]
-    QTest.qWait(100)
+    wait_until(app, lambda: not window.trace_plot._navigation_active)
     assert not window.trace_plot._navigation_active
 
 

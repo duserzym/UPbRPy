@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 from PySide6.QtTest import QTest
 
@@ -84,8 +85,7 @@ def name(item):
 
 
 def settle(app):
-    for _ in range(3):
-        app.processEvents()
+    settle_ui(app)
 
 
 def test_ticks_start_from_the_shared_display_state(window):

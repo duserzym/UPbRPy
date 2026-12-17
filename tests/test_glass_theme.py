@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 
 from GUI.theme import THEMES, active_theme, build_application, theme_color
@@ -19,8 +20,7 @@ def app():
 
 
 def pump(app):
-    for _ in range(12):
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])

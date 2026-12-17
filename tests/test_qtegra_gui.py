@@ -14,6 +14,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 import pyqtgraph as pg
 
@@ -55,7 +56,7 @@ def window(app, monkeypatch):
 
 
 def wait_for(app, condition):
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         app.processEvents()
         if condition():
@@ -140,8 +141,7 @@ def test_detector_layout_and_table_at_1280x800(window, app, mode):
     window.calibration_tabs.setCurrentIndex(2)
     panel = window.detector_calibration_panel
     panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(mode))
-    for _ in range(8):
-        app.processEvents()
+    settle_ui(app)
     assert (window.width(), window.height()) == (1280, 800)
     assert panel.layout().itemAt(0).widget().y() <= 24
     assert panel.basis_combo.y() - panel.mode_combo.geometry().bottom() <= 8

@@ -105,7 +105,7 @@ else:
 '''
     result = subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=ROOT,
                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-                            capture_output=True, text=True, timeout=30)
+                            capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stderr
 
 
@@ -118,7 +118,7 @@ def test_fixture_capture_is_offscreen_and_reports_unavailable_stages(tmp_path, s
          "--out", str(tmp_path), "--scale", str(scale)],
         cwd=ROOT, env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
                        "PYTHONDONTWRITEBYTECODE": "1"},
-        capture_output=True, text=True, timeout=90,
+        capture_output=True, text=True, timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     manifest = json.loads((tmp_path / "captures.json").read_text())

@@ -5,6 +5,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
 import shutil
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -25,7 +26,7 @@ def app():
 
 
 def pump_until(app, condition):
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 120
     while not condition() and time.monotonic() < deadline:
         app.processEvents()
         QtTest.QTest.qWait(5)
@@ -87,13 +88,19 @@ def test_auto_download_and_scheduler(app, tmp_path):
 
 
 def test_shutdown_joins_worker(app, tmp_path):
+    entered, release = threading.Event(), threading.Event()
     def opener(request, *, timeout):
-        time.sleep(0.03)
+        entered.set()
+        assert release.wait(120)
         raise urllib.error.URLError("offline")
     updater = qt.Updater(config(), "1.0.0", opener=opener, root=old_app(tmp_path))
     updater.check(manual=True)
     workers = list(updater._jobs)
-    updater.shutdown()
+    try:
+        pump_until(app, entered.is_set)
+    finally:
+        release.set()
+        updater.shutdown()
     assert all(not worker.isRunning() for worker in workers)
     assert not any(worker in qt._RUNNING for worker in workers)
 

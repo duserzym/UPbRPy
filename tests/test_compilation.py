@@ -5,6 +5,7 @@ import json
 import time
 
 import pytest
+from qt_wait import settle_ui
 
 from GUI.compilation import Dataset, AGES, basis_warnings, export_csv, level_frame
 from GUI.compilation_http import CompilationReader
@@ -320,8 +321,7 @@ def test_compilation_frames_complete_ellipses_and_nearby_curve(transport, diagra
     view.reader.datasets = [d]
     view.opened({'name': 'Synthetic', 'spec': {'display': {'diagram': diagram, 'uncertainty_level': 'internal'}}})
     view.show()
-    for _ in range(4):
-        app.processEvents()
+    settle_ui(app)
     x, y, sx, sy = (float(view.frame.iloc[0][c]) for c in view.canvas._ratio_columns())
     rho = view.frame.iloc[0]['err_corr' if diagram == 'wetherill' else 'tw_rho']
     ex, ey = view.canvas.ellipse_coordinates(x, y, sx, sy, rho)

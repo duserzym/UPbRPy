@@ -4,6 +4,7 @@ import json
 
 import pytest
 pytest.importorskip('PySide6')
+from qt_wait import settle_ui, wait_until
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtTest import QTest
 
@@ -42,8 +43,8 @@ def test_dialog_columns_preview_settings_and_laptop_size(app, tmp_path, monkeypa
         before = dialog.preview['headings']
         dialog.group_items['Composition'].checkbox.setCheckState(QtCore.Qt.CheckState.Unchecked)
         # Exercise the debounced signal path, not just a direct method call.
-        QTest.qWait(200)
-        app.processEvents()
+        wait_until(app, lambda: not dialog.preview_timer.isActive()
+                   and 'Composition' not in dialog.preview['groups'])
         assert all(not item.isChecked()
                    for key, item in dialog.column_items.items()
                    if any(c.key == key and c.group == 'Composition' for c in table.columns))
@@ -200,8 +201,7 @@ def make_dialog(app):
 
 
 def settle(app):
-    QTest.qWait(230)
-    app.processEvents()
+    settle_ui(app)
 
 
 def test_chevrons_refresh_with_theme_and_keep_card_accessibility(app, make_dialog):
@@ -670,7 +670,12 @@ def test_single_line_headers_citations_counts_and_compact_chips(app, make_dialog
     for card in dialog.group_items.values():
         if card.expand_button:
             card.expand_button.click()
-    app.processEvents()
+    settle(app)
+    # A debounced preview replaces its widgets; query the current children
+    # after queued refreshes and deferred deletion have completed.
+    preview_chips = [chip for chip in dialog.exported_columns_page.findChildren(QtWidgets.QToolButton)
+                     if not chip.isHidden()]
+    assert preview_chips
     for chip in [*dialog.column_items.values(), *preview_chips]:
         assert chip.geometry().right() < chip.parentWidget().width()
         if chip.fontMetrics().horizontalAdvance(chip.text()) + 18 <= chip.parentWidget().width():

@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import wait_until
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 from GUI import main_window, services
 from GUI.main_window import MainWindow
@@ -191,7 +192,7 @@ def test_inline_editor_geometry_selection_and_escape(window, app):
     QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
     window._select_spot_in_tree(name)
     tree.setFocus()
-    QtTest.QTest.qWait(30)
+    wait_until(app, tree.hasFocus)
     QtTest.QTest.keyClick(tree, QtCore.Qt.Key.Key_F2)
     app.processEvents()
     edits = tree.findChildren(QtWidgets.QLineEdit)

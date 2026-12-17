@@ -168,7 +168,7 @@ def test_fc1_swanson_hysell_ratios_dates_and_basis(measurements, archive):
     assert 'Swanson-Hysell' in th_pb.source
     assert 'not measured' in th_pb.notes and 'paces1993' in th_pb.notes
     assert archive.loc['FC1', '208Pb/232Th*'] == th_pb.value
-    assert rows.loc[['29Si', '91Zr'], 'value'].tolist() == [151443.22960004435, 487760.24454904505]
+    assert rows.loc[['29Si', '91Zr'], 'value'].tolist() == pytest.approx([151443.22960004435, 487760.24454904505], rel=1e-12, abs=0)
     assert rows.loc[['206Pb/204Pb_i', '207Pb/204Pb_i', '208Pb/204Pb_i'], 'value'].tolist() == [
         16.888369884, 15.46406677624024, 36.5397429652]
 

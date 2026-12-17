@@ -6,6 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtWidgets
 from GUI.theme import active_theme, build_application
 from GUI.widgets import WrappingButton
@@ -17,8 +18,7 @@ def app():
 
 
 def pump(app):
-    for _ in range(15):
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.fixture(params=["light", "dark"])

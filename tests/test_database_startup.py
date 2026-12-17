@@ -36,7 +36,7 @@ def startup(tmp_path, monkeypatch):
     monkeypatch.setattr(links, "show_error", lambda title, error: errors.append((title, error)))
     links.sign_in = lambda server, then: signins.append(then)
     yield app, fake, links, opened, contexts, errors, signins
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while links._workers and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
@@ -45,7 +45,7 @@ def startup(tmp_path, monkeypatch):
 
 
 def drain(app, condition):
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while not condition() and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
@@ -72,7 +72,7 @@ def test_initial_network_finishes_before_gui_callbacks(startup, monkeypatch, rou
     queued = []
     assert links.start_initial_target(target, deliver=queued.append)
     # Deliberately keep the GUI thread busy, as the window constructor does.
-    assert finished.wait(15)
+    assert finished.wait(120)
     assert opened == contexts == []
     drain(app, lambda: bool(queued))
     assert opened == contexts == []

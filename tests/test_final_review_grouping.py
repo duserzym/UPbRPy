@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from GUI.theme import THEMES, _stylesheet, build_application, theme_color
@@ -289,7 +290,7 @@ def test_chooser_compact_label_at_laptop_width(review, app):
     text_rect = view.style().subElementRect(QtWidgets.QStyle.SubElement.SE_ItemViewItemText, option, view)
     menu = widget.spot_spots_button.menu()
     menu.popup(widget.mapToGlobal(QtCore.QPoint(10, 10)))
-    for _ in range(5): app.processEvents()
+    settle_ui(app)
     option.rect = view.visualRect(index)
     text_rect = view.style().subElementRect(QtWidgets.QStyle.SubElement.SE_ItemViewItemText, option, view)
     assert menu.rect().contains(QtCore.QRect(view.mapTo(menu, QtCore.QPoint()), view.size()))

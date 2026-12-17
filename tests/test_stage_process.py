@@ -76,7 +76,7 @@ def test_every_stage_exact_and_parent_identity(session, pool, stage):
     expected_notices = session.pipeline.notices
     expected_pipeline_cache = session.pipeline.cache
     with ThreadPoolExecutor(1) as executor:
-        reply = executor.submit(task.run, no_fallback).result(timeout=40)
+        reply = executor.submit(task.run, no_fallback).result(timeout=120)
     assert isinstance(reply, stage_process.StageReply)
     actual = reply.merge(session, PRESET)
     assert_exact(expected, actual)
@@ -99,7 +99,7 @@ def test_every_stage_exact_and_parent_identity(session, pool, stage):
 
 def test_warm_worker_reused_and_qt_free(session, pool):
     pool.warm()
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 120
     while not pool._idle and time.monotonic() < deadline:
         time.sleep(.01)
     assert len(pool._idle) == 1
@@ -142,7 +142,7 @@ def test_killed_child_falls_back_once(session, pool, caplog):
     prepare(session, "baseline").run(no_fallback)
     worker = pool._idle[0]
     worker.process.kill()
-    worker.process.join(timeout=5)
+    worker.process.join(timeout=120)
     calls = []
 
     def fallback():
@@ -225,12 +225,12 @@ def test_two_concurrent_windows_share_small_pool(session, pool):
     with ThreadPoolExecutor(3) as executor:
         replies = [executor.submit(task.run, no_fallback) for task in tasks]
         for reply in replies:
-            assert isinstance(reply.result(timeout=40), stage_process.StageReply)
+            assert isinstance(reply.result(timeout=120), stage_process.StageReply)
     assert len(pool._workers) == len(pool._idle) == 1
 
 
 def wait_for(app, condition):
-    deadline = time.monotonic() + 25
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         app.processEvents()
         if condition():

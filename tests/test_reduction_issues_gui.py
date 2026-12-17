@@ -32,7 +32,7 @@ def app():
 
 
 def idle(app, window):
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 120
     while window._active_worker is not None and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(.005)

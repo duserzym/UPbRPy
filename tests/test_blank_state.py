@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 
 from GUI import main_window
@@ -32,8 +33,7 @@ def window(request, app, monkeypatch):
     shell = MainWindow() if request.param == "standalone" else StudioWindow()
     shell.resize(1280, 800)
     shell.show()
-    for _ in range(6):
-        app.processEvents()
+    settle_ui(app)
     reduction = shell if isinstance(shell, MainWindow) else shell.active_reduction
     yield reduction, shell
     reduction.has_unsaved_changes = lambda: False

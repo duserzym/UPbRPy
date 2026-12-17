@@ -189,7 +189,7 @@ def test_register_refuses_off_windows():
 
 
 # ------------------------------------------------------ single instance
-def _wait_for(condition, timeout=10.0):
+def _wait_for(condition, timeout=120):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         QtCore.QCoreApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.AllEvents, 50)
@@ -219,7 +219,7 @@ def test_second_launch_hands_link_to_running_instance(app):
             cwd=REPO, env=_child_env(name),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
-        assert _wait_for(lambda: received and child.poll() is not None, timeout=60)
+        assert _wait_for(lambda: received and child.poll() is not None, timeout=120)
         assert child.returncode == 0, child.stderr.read().decode()[-2000:]
         assert received == [link]
         # A second listener under the same name is refused while one runs.
@@ -329,7 +329,7 @@ SingleInstance.send = send
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(tmp_path), str(REPO)]))
     started = time.perf_counter()
     reply = subprocess.run([sys.executable, "-m", "GUI.main", "--open", str(tmp_path)],
-                           env=env, capture_output=True, text=True, timeout=20)
+                           env=env, capture_output=True, text=True, timeout=120)
     elapsed = time.perf_counter() - started
     assert reply.returncode == 0, reply.stderr
     report = json.loads(reply.stdout)

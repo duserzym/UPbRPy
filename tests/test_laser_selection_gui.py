@@ -27,7 +27,7 @@ def app():
 
 
 def idle(app, window):
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         app.processEvents()
         if (window._active_worker is None and not window.pending_region_updates

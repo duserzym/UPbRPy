@@ -91,7 +91,7 @@ def test_database_run_cold_warm_and_disabled_cache_are_identical(remote, links, 
     project = opened[-1].project_path
     request = results_cache.prepare(project)
     # Successful restores commit the disposable cache in the background.
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 120
     while results_cache.load(request) is None and time.monotonic() < deadline:
         time.sleep(0.02)
     assert results_cache.load(request) is not None

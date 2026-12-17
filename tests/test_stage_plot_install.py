@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np
 import pandas as pd
 import pytest
+from qt_wait import settle_ui
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtWidgets
 from GUI import services, widgets
@@ -371,9 +372,7 @@ def reduced():
 def _grab(widget, app):
     widget.resize(900, 500)
     widget.show()
-    for _ in range(3):
-        app.processEvents()
-        widget.grab()
+    settle_ui(app)
     return widget.grab().toImage()
 
 

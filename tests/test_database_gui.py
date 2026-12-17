@@ -55,7 +55,7 @@ def dialogs(monkeypatch):
     return shown
 
 
-def wait_for(condition, timeout=30.0):
+def wait_for(condition, timeout=120):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         QtCore.QCoreApplication.processEvents(QtCore.QEventLoop.ProcessEventsFlag.AllEvents, 50)

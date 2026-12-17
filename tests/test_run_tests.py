@@ -224,7 +224,8 @@ def test_recording_only_repository_paths_and_file_resets(tmp_path):
 
 
 @pytest.mark.parametrize("workers", [1, 4, 8])
-def test_matrix_shards_cover_every_full_test_once(workers):
+@pytest.mark.parametrize("count", [3, 4])
+def test_matrix_shards_cover_every_full_test_once(workers, count):
     """All real files and every modulo position occur exactly once across CI."""
     from collections import Counter
     from fractions import Fraction
@@ -232,7 +233,7 @@ def test_matrix_shards_cover_every_full_test_once(workers):
     files = runner.test_files()
     plan = runner.make_plan(files, json.loads(runner.DURATIONS.read_text()), workers, set())
     assert max(chunk.seconds for chunk in plan) <= 60
-    shards = runner.matrix_shards(plan, 3)
+    shards = runner.matrix_shards(plan, count)
     assert Counter(chunk for shard in shards for chunk in shard) == Counter(plan)
     coverage = Counter()
     for shard in shards:

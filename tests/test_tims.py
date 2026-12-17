@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from qt_wait import settle_ui
 
 from UPbRPy.session_manifest import SessionAcquisition, read_session_manifest
 from UPbRPy.integration import upbdb as db
@@ -700,8 +701,7 @@ def test_spot_tree_badge_rendering(controller, app, monkeypatch, theme, width, t
     monkeypatch.setattr(c, "refresh", lambda: None)
 
     def grab():
-        for _ in range(5):
-            app.processEvents()
+        settle_ui(app)
         image = tree.grab().toImage().convertToFormat(QtGui.QImage.Format.Format_RGBA8888)
         data = np.frombuffer(image.constBits(), dtype=np.uint8).reshape(image.height(), image.bytesPerLine())
         return data[:, :image.width() * 4].reshape(image.height(), image.width(), 4).copy()

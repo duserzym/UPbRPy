@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from GUI.theme import THEMES, _stylesheet, build_application
@@ -369,8 +370,7 @@ def test_select_toolbar_available_for_both_concordia_views(app):
         for width, height in ((1280, 800), (1440, 900)):
             shell.resize(width, height)
             window.apply_default_layout()
-            for _ in range(8):
-                app.processEvents()
+            settle_ui(app)
             for scroll, bar in window._toolbar_strips:
                 if not scroll.isVisible():
                     continue

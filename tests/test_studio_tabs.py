@@ -12,6 +12,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from GUI.icon import build_app_icon
@@ -26,12 +27,11 @@ SPOTS = FIXTURE / "zircon_demo"
 
 
 def process(app):
-    for _ in range(5):
-        app.processEvents()
+    settle_ui(app)
 
 
 def wait_for(app, condition):
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         app.processEvents()
         if condition():

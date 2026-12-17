@@ -8,6 +8,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtTest, QtWidgets
 
 from GUI import services
@@ -26,12 +27,11 @@ def app():
 
 
 def pump(app):
-    for _ in range(10):
-        app.processEvents()
+    settle_ui(app)
 
 
 def finish_work(window, app):
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 120
     while window._active_worker is not None and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.005)

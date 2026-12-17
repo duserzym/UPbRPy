@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from GUI.theme import THEMES, build_application
@@ -332,13 +333,12 @@ def test_nine_samples_fit_popover_in_studio(app, tmp_path, monkeypatch, size):
                                  (widget.depth_concordia_page, widget.depth_sample_chips,
                                   widget.depth_concordia)):
             widget.tabs.setCurrentWidget(page)
-            for _ in range(8):
-                app.processEvents()
+            settle_ui(app)
             assert (shell.width(), shell.height()) == size
             assert len(page.findChildren(type(area))) == 1
             assert area.menu_button.menu().isAncestorOf(area)
             area.menu_button.menu().popup(widget.mapToGlobal(QtCore.QPoint(10, 10)))
-            for _ in range(3): app.processEvents()
+            settle_ui(app)
             assert len(area.chips) == 9
             rows = {chip.y() for chip in area.chips.values()}
             assert 1 <= len(rows) <= len(area.chips)

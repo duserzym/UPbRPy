@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtTest import QTest
 
@@ -23,8 +24,7 @@ def app():
 
 
 def settle(app):
-    for _ in range(6):
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.fixture

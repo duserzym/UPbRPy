@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtTest
 
 from GUI.theme import THEMES
@@ -40,7 +41,7 @@ def refresh_views(review, app):
         vb.autoRange()
         getattr(review, "refresh_" + kind + "_concordia")()
     review.refresh_colours()
-    QtTest.QTest.qWait(150)
+    settle_ui(app)
     app.processEvents()
 
 
@@ -204,7 +205,7 @@ def test_workspace_roundtrip_retains_records_and_page_states(review, app, tmp_pa
     finally:
         for panel in restored.fit_panels.values():
             panel.fit_button.setChecked(False)
-        QtCore.QThreadPool.globalInstance().waitForDone(10000)
+        QtCore.QThreadPool.globalInstance().waitForDone(120000)
         restored.deleteLater()
         app.processEvents()
 

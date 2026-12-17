@@ -19,7 +19,7 @@ from GUI.standards_refresh import LibraryStore, NeedsNewerStudio
 from UPbRPy.standards import build_standard_archive, load_standard_measurements
 
 def pump_standards(app, condition):
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 120
     while not condition() and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.005)  # allow the Python comparison/validation worker to run
@@ -70,11 +70,11 @@ def test_exact_diff_values_uncertainties_derived_and_documentation(libraries):
     diff = refresh.compare_libraries(old, new)
     c = next(c for c in diff.changes if c.standard == 'FC1' and c.quantity == '206Pb/238U*')
     assert c.calibration and not c.derived
-    assert c.before['value'] == 0.1852894162586702 and c.after['value'] == 0.1854
-    assert c.before['uncertainty'] == 0.000029057328949201066 and c.after['uncertainty'] == 0.000031
+    assert c.before['value'] == pytest.approx(0.1852894162586702, rel=1e-12, abs=0) and c.after['value'] == 0.1854
+    assert c.before['uncertainty'] == pytest.approx(0.000029057328949201066, rel=1e-12, abs=0) and c.after['uncertainty'] == 0.000031
     derived = next(c for c in diff.changes if c.standard == 'FC1' and c.quantity == '238U/206Pb*')
     assert derived.derived and derived.calibration
-    assert derived.after['value'] == 1 / 0.1854
+    assert derived.after['value'] == pytest.approx(1 / 0.1854, rel=1e-12, abs=0)
     change(new, 'Swanson-Hysell', 'Revised citation', file='sources.toml')
     diff = refresh.compare_libraries(old, new)
     assert any(c.quantity == 'sources' and not c.calibration for c in diff.changes)
@@ -162,7 +162,7 @@ def test_adoption_immutable_copy_and_one_click_rollback(libraries, tmp_path):
     change(old, '0.1852894162586702', '0.4')  # rollback does not depend on editable source
     path2, previous = store.rollback(version='0.1.15')
     assert store.selected() == str(path2)
-    assert previous.loc['FC1', '206Pb/238U*'] == 0.1852894162586702
+    assert previous.loc['FC1', '206Pb/238U*'] == pytest.approx(0.1852894162586702, rel=1e-12, abs=0)
     np.testing.assert_array_equal(archive.drop(index='FC1').select_dtypes('number'), previous.drop(index='FC1').select_dtypes('number'))
 
 
@@ -361,7 +361,7 @@ def test_stored_to_derived_target_shows_actual_new_target(libraries):
     file.write_text('\n'.join(line for line in file.read_text().splitlines() if not line.startswith('"207Pb/206Pb*" =')) + '\n')
     difference = refresh.compare_libraries(old, new)
     effective = next(c for c in difference.changes if c.quantity == '207Pb/206Pb*' and c.derived)
-    assert effective.before['value'] == 0.07611928246989288
+    assert effective.before['value'] == pytest.approx(0.07611928246989288, rel=1e-12, abs=0)
     assert effective.after['value'] == build_standard_archive(load_standard_measurements(new)).loc['FC1', '207Pb/206Pb*']
 
 

@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from GUI.theme import THEMES, build_application
@@ -59,14 +60,14 @@ def review(app):
     yield w
     for p in w.fit_panels.values():
         p.fit_button.setChecked(False)
-    QtCore.QThreadPool.globalInstance().waitForDone(10000)
+    QtCore.QThreadPool.globalInstance().waitForDone(120000)
     w.close()
     w.deleteLater()
     QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
     app.processEvents()
 
 
-def wait_for(app, predicate, timeout=10):
+def wait_for(app, predicate, timeout=120):
     stop = time.monotonic()+timeout
     while time.monotonic() < stop:
         app.processEvents()
@@ -124,7 +125,7 @@ def test_tree_multiselection_mixed_state_and_actions(review, app, kind):
     app.processEvents()
     menu = (review.spot_spots_button if kind == "spot" else review.depth_spots_button).menu()
     menu.popup(review.mapToGlobal(QtCore.QPoint(20, 20)))
-    for _ in range(8): app.processEvents()
+    settle_ui(app)
     view.expandAll()
     app.processEvents()
     indices = children(view)
@@ -239,7 +240,7 @@ def test_bootstrap_background_progress_and_cancel_stale_selection(review, app, m
         calls.append(kwargs["seed"])
         if len(calls) == 1:
             entered.set()
-            assert release.wait(5)
+            assert release.wait(120)
         return original(*args, **kwargs)
     monkeypatch.setattr(module, "bootstrap_discordia", bootstrap)
     p = review.fit_panels["spot"]
@@ -297,7 +298,7 @@ def test_concordia_fit_panels_fit_laptop(review, app):
         assert page.horizontalScrollBar().maximum() == 0
         menu = getattr(review, kind + "_fit_button").menu()
         menu.popup(review.mapToGlobal(QtCore.QPoint(10, 10)))
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         assert menu.isAncestorOf(panel.model_combo)
         assert menu.width() <= 600 and menu.height() <= 700
         menu.hide()
@@ -472,8 +473,7 @@ def test_fit_pages_fit_studio_at_1280(app):
             review.tabs.setCurrentWidget(page)
             review.fit_panels[kind].resamples.setValue(1)
             review.fit_panels[kind].fit_button.setChecked(True)
-            for _ in range(8):
-                app.processEvents()
+            settle_ui(app)
             assert shell.size() == QtCore.QSize(1280, 800)
             assert page.horizontalScrollBar().maximum() == 0
             assert not clipped_widgets(shell)
@@ -523,7 +523,7 @@ def test_restored_live_fit_keeps_recorded_scope_until_inputs_change(review, app)
         f = frame()
         restored.show_results(SimpleNamespace(parallel_results=f, selected_results=f))
         restored.restore_review_state(saved, f.spot_name)
-        QtTest.QTest.qWait(150)
+        settle_ui(app)
         app.processEvents()
         assert restored.fit_records()[0]["items"] == panel.records[0]["items"]
         assert restored.spot_concordia._diagram == "tera_wasserburg"
@@ -533,6 +533,6 @@ def test_restored_live_fit_keeps_recorded_scope_until_inputs_change(review, app)
         wait_for(app, lambda: restored.fit_records() and set(restored.fit_records()[0]["items"]) == {"B_6", "B_7", "B_8"})
     finally:
         restored.fit_panels["spot"].fit_button.setChecked(False)
-        QtCore.QThreadPool.globalInstance().waitForDone(10000)
+        QtCore.QThreadPool.globalInstance().waitForDone(120000)
         restored.deleteLater()
         app.processEvents()

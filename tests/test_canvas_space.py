@@ -7,6 +7,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 
 from GUI.main_window import MainWindow
@@ -24,8 +25,7 @@ def app():
 
 
 def pump(app):
-    for _ in range(15):
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.fixture(params=[False, True], ids=["standalone", "studio-tab"])

@@ -76,15 +76,15 @@ def test_reveal_returns_while_subprocess_is_stalled(monkeypatch, tmp_path):
     def stalled(*args, **kwargs):
         started.set()
         try:
-            assert release.wait(5)
+            assert release.wait(120)
         finally:
             finished.set()
 
     monkeypatch.setattr(reveal.subprocess, "run", stalled)
     try:
         reveal.reveal_output(tmp_path)
-        assert started.wait(2)
+        assert started.wait(120)
         assert not finished.is_set()
     finally:
         release.set()
-        assert finished.wait(2)
+        assert finished.wait(120)

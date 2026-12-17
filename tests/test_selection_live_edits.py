@@ -42,7 +42,7 @@ def app():
     return QtWidgets.QApplication.instance() or build_application([], theme_mode="light")
 
 
-def wait_for(app, condition, timeout=15):
+def wait_for(app, condition, timeout=120):
     deadline = time.monotonic() + timeout
     while not condition() and time.monotonic() < deadline:
         app.processEvents()
@@ -295,7 +295,7 @@ def test_second_edit_during_worker_is_retained_and_redrawn(windows, app, monkeyp
 
     def delayed(*args):
         entered.set()
-        assert release.wait(10), "Test did not release recomputation"
+        assert release.wait(120), "Test did not release recomputation"
         return original(*args)
 
     monkeypatch.setattr(main_window, "populate_recalculated_cache", delayed)

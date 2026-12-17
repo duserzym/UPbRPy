@@ -29,7 +29,7 @@ def app():
     return QtWidgets.QApplication.instance() or build_application([], theme_mode="light")
 
 
-def wait_for(app, condition, timeout=60):
+def wait_for(app, condition, timeout=120):
     deadline = time.monotonic() + timeout
     while not condition() and time.monotonic() < deadline:
         app.processEvents()

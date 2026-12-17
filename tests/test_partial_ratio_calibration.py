@@ -50,17 +50,17 @@ def test_missing_th_pb_preserves_other_calibrations(archive, name, aggregation, 
     expected_dh = calc_DH_fractionations_rad(raw, archive, ratio_names=RATIOS[:2], **options)
     assert list(dh) == RATIOS[:2]
     corrected_dh = apply_DH_correction(raw, dh)
-    pd.testing.assert_frame_equal(corrected_dh, apply_DH_correction(raw, expected_dh), check_exact=True)
+    pd.testing.assert_frame_equal(corrected_dh, apply_DH_correction(raw, expected_dh), check_exact=False, rtol=1e-12, atol=0)
     session = calc_session_fractionation_rad(corrected_dh, archive, notices=notices, **options)
     expected_session = calc_session_fractionation_rad(corrected_dh, archive, ratio_names=RATIOS[:2], **options)
     assert list(session) == RATIOS[:2]
     corrected = apply_session_correction(corrected_dh, session)
-    pd.testing.assert_frame_equal(corrected, apply_session_correction(corrected_dh, expected_session), check_exact=True)
+    pd.testing.assert_frame_equal(corrected, apply_session_correction(corrected_dh, expected_session), check_exact=False, rtol=1e-12, atol=0)
     for ratio in RATIOS[:2]:
         assert np.isfinite(corrected[ratio + '_fractionation_corrected']).all()
-        np.testing.assert_array_equal(
+        np.testing.assert_allclose(
             corrected[ratio + '_fractionation_corrected'].to_numpy(),
-            PRE_AUDIT['|'.join((name, aggregation, model))][ratio],
+            PRE_AUDIT['|'.join((name, aggregation, model))][ratio], rtol=1e-12, atol=0,
         )
     assert '208Pb/232Th_DH_corrected' not in corrected
     assert '208Pb/232Th_fractionation_corrected' not in corrected

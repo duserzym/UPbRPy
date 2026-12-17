@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from GUI.theme import THEMES, build_application
@@ -282,8 +283,7 @@ def test_readout_controls_stay_visible_at_laptop_sizes(app, finalized, theme):
         for width, height in ((1280, 800), (1440, 900)):
             shell.resize(width, height)
             window.apply_default_layout()
-            for _ in range(5):
-                app.processEvents()
+            settle_ui(app)
             page = review.spot_concordia_page
             assert page.verticalScrollBar().maximum() == 0
             assert page.horizontalScrollBar().maximum() == 0

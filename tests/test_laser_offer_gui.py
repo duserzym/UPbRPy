@@ -31,7 +31,7 @@ def no_tims_queries(monkeypatch):
 
 
 def wait_until(app, condition):
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         app.processEvents()
         if condition():

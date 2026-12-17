@@ -170,6 +170,6 @@ def test_compare_cli_exit_status_and_output(tmp_path):
                "--compare", str(baseline), str(current)]
     for value, status, message in [(1.0, 0, "identical"), (2.0, 1, "snapshot['x']")]:
         current.write_bytes(pickle.dumps({"x": value}))
-        result = subprocess.run(command, capture_output=True, text=True, cwd=tmp_path, timeout=10)
+        result = subprocess.run(command, capture_output=True, text=True, cwd=tmp_path, timeout=120)
         assert result.returncode == status, result.stderr
         assert message in result.stdout

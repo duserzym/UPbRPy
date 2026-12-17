@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 import pyqtgraph as pg
 
@@ -273,8 +274,7 @@ def test_plot_toolbar_zoom_axis_text_and_single_row(app):
     window.resize(1280, 800)
     window.show()
     window.apply_default_layout()
-    for _ in range(10):
-        app.processEvents()
+    settle_ui(app)
     try:
         window.set_plot_controls_vertical(False)
         app.processEvents()

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6 import QtCore, QtTest, QtWidgets
 import shiboken6
+from qt_wait import wait_until
 
 from GUI.busy_indicator import BusyIndicator
 from GUI.theme import build_application
@@ -32,23 +33,34 @@ def test_busy_indicator_delay_fades_and_fixed_slot(app, monkeypatch):
     try:
         assert indicator.isVisible()  # Its transparent slot always participates in layout.
         indicator.start("Opening project")
-        QtTest.QTest.qWait(110)
         assert indicator.opacity == 0
+        assert indicator.delay_timer.isActive() and indicator.delay_timer.interval() == 150
         assert not indicator.motion_timer.isActive()
-        QtTest.QTest.qWait(90)
+        wait_until(app, lambda: not indicator.delay_timer.isActive())
+        assert indicator.fade.duration() == 180
+        wait_until(app, lambda: indicator.opacity == 1
+                   and indicator.fade.state() == QtCore.QAbstractAnimation.State.Stopped)
+        # Sample interpolation deterministically, even if a busy runner missed
+        # every intermediate animation frame.
+        indicator.fade.start()
+        indicator.fade.pause()
+        indicator.fade.setCurrentTime(indicator.fade.duration() // 2)
         assert 0 < indicator.opacity < 1
-        assert indicator.fade.state() == QtCore.QAbstractAnimation.State.Running
+        indicator.fade.setCurrentTime(indicator.fade.duration())
+        assert indicator.opacity == 1
         assert neighbour.geometry() == geometry
         indicator.set_progress("Ratios")
         assert indicator.toolTip() == "Opening project · Ratios"
         indicator.stop()
-        QtTest.QTest.qWait(190)
+        wait_until(app, lambda: indicator.opacity == 0
+                   and indicator.fade.state() == QtCore.QAbstractAnimation.State.Stopped)
         assert indicator.opacity == 0
         assert not indicator.motion_timer.isActive()
         assert neighbour.geometry() == geometry
         indicator.start("Fast task")
         indicator.stop()
-        QtTest.QTest.qWait(180)
+        assert not indicator.delay_timer.isActive()
+        indicator.delay_timer.timeout.emit()  # A stale delivery cannot reveal a stopped task.
         assert indicator.opacity == 0
     finally:
         window.close()
@@ -60,7 +72,7 @@ def test_busy_indicator_reduced_motion(app, monkeypatch):
     indicator.show()
     try:
         indicator.start("Opening project")
-        QtTest.QTest.qWait(180)
+        wait_until(app, lambda: indicator.opacity == 1)
         assert indicator.opacity == 1
         assert not indicator.motion_timer.isActive()
         assert indicator.fade.state() == QtCore.QAbstractAnimation.State.Stopped
@@ -97,21 +109,18 @@ def test_background_restore_frame_gaps(app, fixture_project, monkeypatch):
     started = time.perf_counter()
     try:
         window.load_project_file(fixture_project, background=True)
-        while window._active_worker is not None and time.perf_counter() - started < 30:
-            QtTest.QTest.qWait(5)
+        wait_until(app, lambda: window._active_worker is None, timeout=180)
         elapsed = time.perf_counter() - started
         tick()  # Include the final install even if it completed between timer ticks.
         assert window._active_worker is None
         assert window.session.loaded
-        if elapsed < 0.5:
-            pytest.skip("Restore was too short for a meaningful frame-gap measurement")
         # Shared GitHub-hosted CPUs do not give stable wall-clock bounds.
         if os.environ.get('GITHUB_ACTIONS') != 'true':
             assert max(gaps) <= 0.1, f"UI gap {max(gaps) * 1000:.1f} ms over {elapsed:.2f} s"
     finally:
         timer.stop()
         window._cancel_restore()
-        window.thread_pool.waitForDone(3000)
+        window.thread_pool.waitForDone(120000)
         app.processEvents()
         window.has_unsaved_changes = lambda: False
         if shiboken6.isValid(window):
@@ -134,16 +143,14 @@ def test_window_close_terminates_restore(app, fixture_project, monkeypatch):
     try:
         window.load_project_file(fixture_project)
         task = window._restore_task
-        started = time.perf_counter()
-        while window._active_worker is not None and time.perf_counter() - started < 10:
-            QtTest.QTest.qWait(5)
+        wait_until(app, lambda: window._active_worker is None, timeout=180)
         assert task.cancelled
         assert task._process is None
         assert window._active_worker is None
         assert not window.session.loaded
     finally:
         window._cancel_restore()
-        window.thread_pool.waitForDone(3000)
+        window.thread_pool.waitForDone(120000)
         app.processEvents()
         window.has_unsaved_changes = lambda: False
         if shiboken6.isValid(window):

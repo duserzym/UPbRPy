@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtWidgets
 
 from GUI import main_window
@@ -38,8 +39,7 @@ def finalized():
 
 
 def settle(app):
-    for _ in range(15):
-        app.processEvents()
+    settle_ui(app)
 
 
 def dispose(widget, app):

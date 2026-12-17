@@ -135,7 +135,7 @@ def test_restore_saved_record_cancels_matching_inflight_job(review, app, monkeyp
     original = module.bootstrap_discordia
     def compute(*args, **kwargs):
         entered.set()
-        assert release.wait(5)
+        assert release.wait(120)
         return original(*args, **kwargs)
     monkeypatch.setattr(module, "bootstrap_discordia", compute)
     panel.seed.setValue(panel.seed.value()+1)

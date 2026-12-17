@@ -70,7 +70,7 @@ def git(root, *args):
     # Repository mutations in these tests are confined to pytest's temp tree.
     return subprocess.run(
         ["git", "-C", str(root), *args], capture_output=True, text=True,
-        check=True, timeout=5,
+        check=True, timeout=120,
     ).stdout.strip()
 
 

@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from GUI.theme import THEMES, build_application
@@ -70,10 +71,10 @@ def assert_options_layout(review, kind="spot"):
 
 def assert_depth_layout(review, app):
     review.tabs.setCurrentWidget(review.depth_concordia_page)
-    for _ in range(3): app.processEvents()
+    settle_ui(app)
     assert_options_layout(review, "depth")
     review.tabs.setCurrentWidget(review.spot_concordia_page)
-    for _ in range(3): app.processEvents()
+    settle_ui(app)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -94,7 +95,7 @@ def test_studio_concordia_options_at_laptop_sizes(app, finalized, theme, size, t
         review.tabs.setCurrentWidget(review.spot_concordia_page)
         window.show()
         window.resize(*size)
-        for _ in range(8): app.processEvents()
+        settle_ui(app)
         assert not review.spot_spots_button.isVisible()
         assert all(menu.title() != "Session" for _, menu, _, _ in review.spot_toolbar.entries)
         if size[0] == 1440:
@@ -110,18 +111,18 @@ def test_studio_concordia_options_at_laptop_sizes(app, finalized, theme, size, t
         normal = tuple(window.workspace_splitter.sizes())
         dimensions = [tuple((review.spot_concordia.width(), review.spot_concordia.height()))]
         review.set_selected_spots({"A_1"})
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         assert review.spot_card.isVisible()
         assert_options_layout(review)
         review.spot_card.close_button.click()
         review._update_spot_card()
         assert not review.spot_card.isVisible()
         review.set_selected_spots({"A_2"})
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         assert review.spot_card.isVisible()
         stage_visible = window.stage_segment_bar.isVisible()
         window.set_plot_focus(True)
-        for _ in range(8): app.processEvents()
+        settle_ui(app)
         assert stage_visible and window.stage_segment_bar.isVisible()
         assert review.tabs.tabBar().isVisible()
         assert window.workspace_splitter.sizes()[::2] == [26, 26]
@@ -139,12 +140,12 @@ def test_studio_concordia_options_at_laptop_sizes(app, finalized, theme, size, t
         window.sigma_level = 2
         window._update_sigma_button_text()
         window.resize(size[0]+10, size[1])
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         assert window.workspace_splitter.sizes()[::2] == [26, 26]
         window.resize(*size)
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         window.set_plot_focus(False)
-        for _ in range(8): app.processEvents()
+        settle_ui(app)
         assert tuple(window.workspace_splitter.sizes()) == normal
         assert review.spot_toolbar.overflow.isVisible() == (size[0] == 1280)
         window.set_plot_focus(True)
@@ -158,7 +159,7 @@ def test_studio_concordia_options_at_laptop_sizes(app, finalized, theme, size, t
     restored = MainWindow(theme_mode=theme)
     try:
         restored.show()
-        for _ in range(8): app.processEvents()
+        settle_ui(app)
         assert restored._focus_folded == {"inspector"}
         restored.set_plot_focus(False)
         assert not restored._focus_folded
@@ -174,7 +175,7 @@ def test_standalone_concordia_popovers_contain_controls(app, finalized):
         review.tabs.setCurrentWidget(review.spot_concordia_page)
         review.resize(1000, 550)
         review.show()
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         assert_options_layout(review)
         assert review.spot_spots_button.menu().isAncestorOf(review.spot_choice_list)
         for kind in ("spot", "depth"):
@@ -215,19 +216,19 @@ def test_focus_retains_compact_layout_and_hidden_panel_state(app, tmp_path, monk
     try:
         window.show()
         window.resize(960, 800)
-        for _ in range(8): app.processEvents()
+        settle_ui(app)
         assert window._width_mode == "compact"
         assert window.workspace_splitter.count() == 2
         before = window.workspace_splitter.sizes()
         window.set_plot_focus(True)
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         window.set_plot_focus(False)
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         assert window._width_mode == "compact"
         assert window.workspace_splitter.count() == 2
         assert window.workspace_splitter.sizes() == before
         window.resize(1280, 800)
-        for _ in range(8): app.processEvents()
+        settle_ui(app)
         assert window.workspace_splitter.count() == 3
         window.set_workspace_panel_visible("inspector", False)
         window.set_plot_focus(True)
@@ -262,7 +263,7 @@ def test_compact_card_size_corner_stability_and_saved_disclosure(app, finalized,
         review.tabs.setCurrentWidget(review.spot_concordia_page)
         review.resize(900, 650)
         review.show()
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         plot, card = review.spot_concordia, review.spot_card
         point = next(p for p in plot._points if p[0] == "A_1")
         vb = plot._plot_item.vb
@@ -272,7 +273,7 @@ def test_compact_card_size_corner_stability_and_saved_disclosure(app, finalized,
             vb.setRange(xRange=(point[1] - (3 if right else 1), point[1] + (1 if right else 3)),
                         yRange=(point[2] - (3 if top else 1), point[2] + (1 if top else 3)), padding=0)
             review.set_selected_spots({"A_1"})
-            for _ in range(3): app.processEvents()
+            settle_ui(app)
             assert card.width() == 240 and card.height() == card.sizeHint().height()
             assert not card.more_button.isChecked() and not card.scroll.isVisible()
             assert "1050 ± 110 Ma (2σ)" in card.compact_body.text()
@@ -296,7 +297,7 @@ def test_compact_card_size_corner_stability_and_saved_disclosure(app, finalized,
         vb.setRange(xRange=(point[1] - 3, point[1] + 1),
                     yRange=(point[2] - 3, point[2] + 1), padding=0)
         review.resize(1000, 700)
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         assert plot.rect().contains(card.geometry())
         assert card.geometry().center().x() < plot.width()/2
         assert card.geometry().center().y() > plot.height()/2
@@ -325,16 +326,16 @@ def test_fixture_card_avoids_legend_and_selected_ellipse(app, size):
         review.show_results(finalized)
         review.tabs.setCurrentWidget(review.spot_concordia_page)
         review.show()
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         plot, card = review.spot_concordia, review.spot_card
         # Isolate the canvas at the sizes used by the screenshot script.
         plot.setParent(None)
         plot.resize(*size)
         plot.show()
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         assert plot._legend is not None
         review.set_selected_spots({"S513_628"})
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         legend = plot.mapFromScene(plot._legend.sceneBoundingRect()).boundingRect()
         assert not card.geometry().intersects(legend)
         ellipse = next(e for name, e, _ in plot._ellipses if name == "S513_628")
@@ -345,15 +346,15 @@ def test_fixture_card_avoids_legend_and_selected_ellipse(app, size):
         assert not card.geometry().intersects(selected)
         before = card.geometry()
         plot._plot_item.vb.translateBy(x=.1)
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         review._update_spot_card()
         assert card.geometry() == before
         # Focus/size changes can arrive while the spot tab is hidden.
         plot.hide()
         plot.resize(size[0] + 40, size[1] + 30)
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         plot.show()
-        for _ in range(5): app.processEvents()
+        settle_ui(app)
         legend = plot.mapFromScene(plot._legend.sceneBoundingRect()).boundingRect()
         assert not card.geometry().intersects(legend)
     finally:
@@ -390,7 +391,7 @@ def test_overflow_uses_only_required_controls_in_priority_order_and_returns(app)
                 assert used + 70 + toolbar.row.spacing() > available
         assert seen == set(range(6))
         toolbar.resize(900, 26)
-        for _ in range(3): app.processEvents()
+        settle_ui(app)
         assert not toolbar.overflow.isVisible()
         assert all(w.parentWidget() is toolbar and w.isVisible() for w, *_ in toolbar.entries)
     finally:
@@ -416,7 +417,7 @@ def test_status_wraps_complete_dates_and_moves_fit_to_second_line(app, finalized
         line.show()
         for width in (1000, 450, 1000):
             line.resize(width, line.layout().heightForWidth(width))
-            for _ in range(4): app.processEvents()
+            settle_ui(app)
             line.resize(width, line.layout().heightForWidth(width))
             app.processEvents()
             assert label.wordWrap() and label.text() == text and "…" not in label.text()
@@ -443,7 +444,7 @@ def test_corner_summary_tooltip_and_popup_keep_complete_text(app, finalized):
         review.summary_label.setText(summary)
         review.resize(730, 550)
         review.show()
-        for _ in range(4): app.processEvents()
+        settle_ui(app)
         assert review.summary_label._compact
         assert review.summary_label.toolTip() == summary
         review.summary_label.menu().popup(review.mapToGlobal(QtCore.QPoint(20, 20)))
@@ -452,7 +453,7 @@ def test_corner_summary_tooltip_and_popup_keep_complete_text(app, finalized):
         assert review.summary_label._details.text() == summary
         review.summary_label.menu().hide()
         review.resize(1100, 550)
-        for _ in range(4): app.processEvents()
+        settle_ui(app)
         assert not review.summary_label._compact
     finally:
         dispose(review, app)

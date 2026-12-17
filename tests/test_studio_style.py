@@ -6,6 +6,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from GUI.theme import THEMES, build_application
@@ -40,8 +41,7 @@ def test_export_emphasis_and_named_icon_actions(mode, monkeypatch):
     try:
         window.resize(1280, 800)
         window.show()
-        for _ in range(6):
-            app.processEvents()
+        settle_ui(app)
         # Isolate the presentation of a ready export from any reduction work.
         window.export_results_button.setEnabled(True)
         window.repick_all_spots_button.setEnabled(True)

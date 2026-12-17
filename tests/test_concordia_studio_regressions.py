@@ -1,6 +1,7 @@
 """Concordia controls in the tabbed Studio workspace and device rendering."""
 
 import pytest
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from test_concordia_main_window_input import app, workspace, position
@@ -8,8 +9,7 @@ from test_concordia_sample_chips import results
 
 
 def settle(app):
-    for _ in range(8):
-        app.processEvents()
+    settle_ui(app)
 
 
 @pytest.mark.parametrize("size", [(1440, 900), (1280, 800)])

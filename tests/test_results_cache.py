@@ -260,13 +260,13 @@ def test_warmer_debounces_cancels_and_has_no_parent_install(monkeypatch):
         def restore(self, path):
             calls.append(path)
             started.set()
-            assert finished.wait(5)
+            assert finished.wait(120)
         def cancel(self):
             finished.set()
     monkeypatch.setattr(restore_process, "RestoreTask", Task)
     warmer.schedule("superseded", delay=30)
     warmer.schedule("saved", delay=0)
-    assert started.wait(5)
+    assert started.wait(120)
     warmer.cancel()
     with warmer._worker_lock:
         assert calls == ["saved"]
@@ -383,7 +383,7 @@ def test_warm_child_priority_and_no_parent_archive(fixture_project, cache_root, 
     monkeypatch.setattr(restore_process, "_finish_payload",
                         lambda *a: pytest.fail("Warmer must not install an archive in parent"))
     warmer.schedule(fixture_project, delay=0)
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         if cache.load(request):
             break
@@ -424,7 +424,7 @@ def test_interrupted_child_store_leaves_no_loadable_entry(fixture_project, cache
     child = context.Process(target=_store_without_commit,
                             args=(request, pickle.dumps(restored, protocol=5), deps))
     child.start()
-    child.join(timeout=30)
+    child.join(timeout=120)
     try:
         assert not child.is_alive() and child.exitcode == 9
         assert (cache_root / (request.key + ".payload")).is_file()
@@ -434,5 +434,5 @@ def test_interrupted_child_store_leaves_no_loadable_entry(fixture_project, cache
     finally:
         if child.is_alive():
             child.terminate()
-            child.join(timeout=2)
+            child.join(timeout=120)
         child.close()

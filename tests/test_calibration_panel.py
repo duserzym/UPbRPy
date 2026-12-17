@@ -241,11 +241,11 @@ def test_state_line_tracks_background_stage_progress(window, app):
 
     def calculation():
         started.set()
-        release.wait(10)
+        release.wait(120)
 
     try:
         window.run_background("Fitting session fractionation", calculation, lambda result: None)
-        assert started.wait(3)
+        assert started.wait(120)
         stages = window._calibration_work_stages
         assert stages[-1] == PipelineStage.SESSION
         assert "Recomputing" in window.calibration_state_button.text()

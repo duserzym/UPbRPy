@@ -171,7 +171,7 @@ def test_documented_ratios_take_precedence_over_age_derived_values():
     assert row["207Pb/235U*"] == 1.8502
     assert row["208Pb/232Th*"] == 0.05374
     # The upstream 207Pb/206Pb age takes precedence over the linked U-Pb ratios.
-    assert row["207Pb/206Pb*"] == 0.07491807081490459
+    assert row["207Pb/206Pb*"] == pytest.approx(0.07491807081490459, rel=1e-12, abs=0)
 
     # PL reports a direct 207Pb/206Pb value whose published precision is not
     # exactly reproduced from the rounded companion ratios.

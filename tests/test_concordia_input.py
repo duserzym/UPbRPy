@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from qt_wait import settle_ui
 import pyqtgraph as pg
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
@@ -42,7 +43,7 @@ def review(app, tmp_path, monkeypatch):
     widget.tabs.setCurrentWidget(widget.spot_concordia_page)
     widget.resize(1200, 700)
     widget.show()
-    for _ in range(5): app.processEvents()
+    settle_ui(app)
     yield widget
     widget.close()
     widget.deleteLater()

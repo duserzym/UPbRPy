@@ -120,7 +120,7 @@ def test_concurrent_tab_exports_claim_distinct_folders(tmp_path, settings):
 
     def claim(name):
         prefs = QtCore.QSettings(prefs_file, prefs_format)
-        barrier.wait(timeout=5)
+        barrier.wait(timeout=120)
         return session_export_directory(tmp_path, tmp_path / name, settings=prefs)
 
     with ThreadPoolExecutor(max_workers=2) as pool:

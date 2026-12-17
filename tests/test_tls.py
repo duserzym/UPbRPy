@@ -207,7 +207,7 @@ def test_database_server_picker_shows_certificate_cause(tmp_path):
         raise ConnectionFailed(message, details="CERTIFICATE_VERIFY_FAILED: raw issuer detail")
 
     dialog = ServerPickerDialog(["https://lab.example.org"], "", "Choose server", "Saved", check=fail)
-    deadline = time.monotonic() + 3
+    deadline = time.monotonic() + 120
     while dialog._futures and time.monotonic() < deadline:
         dialog._collect()
         app.processEvents()

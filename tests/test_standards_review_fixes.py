@@ -254,7 +254,7 @@ print(path)
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, 'UPBRPY_LAB_STANDARDS':'none'}) for source in (new, other)]
     ready.touch()
     for process in processes:
-        output, error = process.communicate(timeout=60)
+        output, error = process.communicate(timeout=120)
         assert process.returncode == 0, error
     from UPbRPy.standards import load_standard_measurements, build_standard_archive
     store = LibraryStore(root); state = store.state()

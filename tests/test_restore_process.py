@@ -201,7 +201,7 @@ def _blocked_store_child(connection, project_file):
     def store(*args):
         marker = Path(os.environ["UPBRPY_TEST_STORE_MARKER"])
         marker.write_text("storing")
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 120
         while not marker.with_suffix(".release").exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         real_store(*args)
@@ -229,7 +229,7 @@ def test_result_returns_while_child_is_still_storing(fixture_project, tmp_path, 
         assert restored.session.loaded
         assert task._process is None
         assert not marker.with_suffix(".done").exists()
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 120
         while not marker.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         assert marker.exists()
@@ -237,7 +237,7 @@ def test_result_returns_while_child_is_still_storing(fixture_project, tmp_path, 
     finally:
         monkeypatch.setattr(restore_process, "_child_restore", real)
         marker.with_suffix(".release").touch()
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while not marker.with_suffix(".done").exists() and time.monotonic() < deadline:
         time.sleep(0.02)
     assert marker.with_suffix(".done").exists()

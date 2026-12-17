@@ -42,7 +42,7 @@ def test_cleanup_does_not_interrupt_finished_worker(app, monkeypatch):
     # Use a completed Python run(), rather than QThread's default event loop.
     monkeypatch.setattr(worker, 'run', lambda: None)
     worker.start()
-    assert worker.wait(5000)
+    assert worker.wait(120000)
     monkeypatch.setattr(worker, 'requestInterruption', lambda: pytest.fail('interrupted finished worker'))
     shared._RUNNING.add(worker)
     try:
@@ -73,7 +73,7 @@ def test_completed_check_survives_owner_deletion_before_finished_delivery(app, t
     updater = make_updater(tmp_path)
     updater.check_standards()
     worker = updater._standards_job
-    assert worker.wait(5000)
+    assert worker.wait(120000)
     # No event pumping: the owner has not received the queued finished signal.
     updater.deleteLater()
     deferred_deletes()
@@ -116,7 +116,7 @@ def test_overlapping_offline_check_still_restores_pending_notice(app, tmp_path, 
     entered, release = threading.Event(), threading.Event()
     def offline(*args):
         entered.set()
-        assert release.wait(5)
+        assert release.wait(120)
         return StandardsCheck('offline')
     monkeypatch.setattr(studio, 'check_refresh', offline)
     restored = StandardsCheck('pending', True, snapshot_path=str(tmp_path), revision='a' * 40)
@@ -127,7 +127,7 @@ def test_overlapping_offline_check_still_restores_pending_notice(app, tmp_path, 
     updater.check_standards()
     worker = updater._standards_job
     try:
-        assert entered.wait(5)
+        assert entered.wait(120)
         app.processEvents()  # deliver the startup restore during the check
         assert updater._standards_job is worker
         release.set()
@@ -170,19 +170,19 @@ def test_close_window_during_adoption(app, libraries, tmp_path, monkeypatch, pub
         def pause(state):
             original(state)  # Publication is atomic and already complete.
             entered.set()
-            assert release.wait(5)
+            assert release.wait(120)
         monkeypatch.setattr(controller.store, '_write', pause)
     else:
         original = standards_notice.compare_libraries
         def pause(*args):
             entered.set()
-            assert release.wait(5)
+            assert release.wait(120)
             return original(*args)
         monkeypatch.setattr(standards_notice, 'compare_libraries', pause)
     controller.adopt()
     worker = controller.job
     try:
-        assert entered.wait(5)
+        assert entered.wait(120)
         timer = threading.Timer(0.05, release.set)
         timer.start()
         window.has_unsaved_changes = lambda: False
@@ -208,7 +208,7 @@ def test_close_window_during_adoption(app, libraries, tmp_path, monkeypatch, pub
     finally:
         release.set()
         if isValid(worker):
-            worker.wait(5000)
+            worker.wait(120000)
         pump_standards(app, lambda: controller.job is None)
         if controller.message:
             controller.message.close()
@@ -252,7 +252,7 @@ sys.excepthook = exception_hook
 entered, release = threading.Event(), threading.Event()
 def blocked(*args, **kwargs):
     entered.set()
-    assert release.wait(5)
+    assert release.wait(120)
     return StandardsCheck('pending', True, snapshot_path=new, revision='a' * 40)
 studio.check_refresh = blocked
 standards_updates.review_snapshot = blocked
@@ -271,7 +271,7 @@ if operation == 'adopt':
     compare = standards_notice.compare_libraries
     def review(*args):
         entered.set()
-        assert release.wait(5)
+        assert release.wait(120)
         return compare(*args)
     standards_notice.compare_libraries = review
     controller.adopt()
@@ -288,7 +288,7 @@ def quit_when_running():
     threading.Timer(0.05, release.set).start()
     app.quit()
 QtCore.QTimer.singleShot(0, quit_when_running)
-QtCore.QTimer.singleShot(10000, app.quit)
+QtCore.QTimer.singleShot(120000, app.quit)
 app.exec()
 release.set()
 if operation == 'restore':
@@ -306,7 +306,7 @@ print('quit joined ' + operation)
 '''
     old, new = libraries
     result = subprocess.run([sys.executable, '-c', script, operation, str(tmp_path), str(old), str(new)],
-                            capture_output=True, text=True, timeout=20)
+                            capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f'quit joined {operation}' in result.stdout
 
@@ -324,18 +324,18 @@ app = QtWidgets.QApplication([])
 entered, release = threading.Event(), threading.Event()
 def check(*args):
     entered.set()
-    assert release.wait(5)
+    assert release.wait(120)
     return StandardsCheck('offline')
 studio.check_refresh = check
 updater = studio.Updater(settings=QtCore.QSettings(sys.argv[1], QtCore.QSettings.IniFormat))
 updater.check_standards()
 worker = updater._standards_job
-assert entered.wait(5)
+assert entered.wait(120)
 updater.deleteLater()
 QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
 assert isValid(worker) and worker.isRunning()
 release.set()
-assert worker.wait(5000)
+assert worker.wait(120000)
 app.processEvents()
 QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
 assert worker not in shared._RUNNING
@@ -344,7 +344,7 @@ shared._wait_for_threads()
 print('owner-independent cleanup')
 '''
     result = subprocess.run([sys.executable, '-c', script, str(tmp_path / 'prefs')],
-                            capture_output=True, text=True, timeout=15)
+                            capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'owner-independent cleanup' in result.stdout
 

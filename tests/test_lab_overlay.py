@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tomllib
 import zipfile
 from xml.etree import ElementTree as ET
@@ -358,7 +359,7 @@ def test_gui_broken_overlay_falls_back_and_reports(tmp_path, monkeypatch, explic
 
 def test_import_defaults_and_gui_startup_with_broken_overlay(tmp_path, overlay):
     env = {**os.environ, "UPBRPY_LAB_STANDARDS": str(overlay), "PYTHONDONTWRITEBYTECODE": "1"}
-    python = str(Path.cwd() / ".venv/bin/python")
+    python = sys.executable
     good = subprocess.run([python, "-c", 'from UPbRPy.standards import standard_archive; assert "LABX" in standard_archive.index'], env=env, capture_output=True, text=True)
     assert good.returncode == 0, good.stderr
     (overlay / "library.toml").write_text("invalid = [")

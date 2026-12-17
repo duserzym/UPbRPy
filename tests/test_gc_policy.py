@@ -7,6 +7,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import wait_until
 from PySide6 import QtCore, QtTest, QtWidgets
 from GUI import gc_policy
 
@@ -91,7 +92,7 @@ def test_worker_cycle_collected_by_timer_on_gui_thread(app, monkeypatch):
     # Force eligibility without explicitly collecting: the live timer must run.
     monkeypatch.setattr(gc, "get_count", lambda: (100, 0, 0))
     monkeypatch.setattr(gc, "get_threshold", lambda: (10, 10, 10))
-    QtTest.QTest.qWait(650)
+    wait_until(app, lambda: bool(destroyed))
     assert destroyed == [threading.main_thread()]
 
 
@@ -108,13 +109,13 @@ def test_spawn_keeps_automatic_gc(app):
     process = context.Process(target=_child_gc_state, args=(queue,))
     try:
         process.start()
-        assert queue.get(timeout=20) is True
-        process.join(timeout=20)
+        assert queue.get(timeout=120) is True
+        process.join(timeout=120)
         assert process.exitcode == 0
         assert not gc.isenabled()
     finally:
         if process.is_alive():
             process.terminate()
-            process.join(timeout=5)
+            process.join(timeout=120)
         queue.close()
         queue.join_thread()

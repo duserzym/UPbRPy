@@ -16,6 +16,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 
 from PySide6 import QtCore, QtWidgets  # noqa: E402
 
@@ -40,9 +41,8 @@ def settings_reset(app):
     settings.clear()
 
 
-def process(app, rounds=8):
-    for _ in range(rounds):
-        app.processEvents()
+def process(app):
+    settle_ui(app)
 
 
 def effective_minimum(widget) -> tuple[int, int]:
@@ -123,7 +123,7 @@ def test_every_page_fits_laptop_sizes(app, loaded_window, size):
         window.plots_stack.setCurrentIndex(page)
         for tab in range(window.inspector_tabs.count()):
             window.inspector_tabs.setCurrentIndex(tab)
-            process(app, 3)
+            process(app)
             for item in clipped_widgets(shell):
                 problems.setdefault(item, (page, tab))
     assert not problems, problems

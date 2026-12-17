@@ -48,7 +48,7 @@ def window(app, monkeypatch):
 
 
 def wait_idle(app, window):
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 120
     while window._active_worker is not None and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.005)

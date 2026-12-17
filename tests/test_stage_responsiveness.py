@@ -22,7 +22,7 @@ assert not any(n.split('.')[0] in {'bokeh', 'matplotlib'} for n in sys.modules)
     result = subprocess.run([sys.executable, '-B', '-c', code],
                             cwd=Path(__file__).resolve().parents[1],
                             env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'},
-                            capture_output=True, text=True, timeout=30)
+                            capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

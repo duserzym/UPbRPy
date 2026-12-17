@@ -107,7 +107,7 @@ def test_background_restore_refusal_uses_helper_and_unlocks(window, app, monkeyp
         raise NewerFileError("9.0.0")
 
     window.run_background("Opening project", fail, lambda result: pytest.fail("installed refused file"))
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while window._active_worker is not None and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(.005)
@@ -169,7 +169,7 @@ def test_database_worker_refusal_bypasses_retry_handler(app, monkeypatch):
 
     links.run(fail, lambda *a: pytest.fail("opened refused project"), title="Open reduction run",
               on_failure=lambda *a: pytest.fail("retried compatibility refusal"))
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 120
     while links._workers and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(.005)

@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 import pyqtgraph as pg
 import shiboken6
@@ -396,7 +397,7 @@ def test_hover_reveals_chooser_once_and_results_tab_reveals_selection(review, ap
     finalized.selected_results = frame.copy()
     widget.show_results(finalized)
     widget.spot_spots_button.menu().popup(widget.mapToGlobal(QtCore.QPoint(10, 10)))
-    for _ in range(6): app.processEvents()
+    settle_ui(app)
     table, chooser = widget.results_table, widget.spot_choice_list
     table.sortByColumn(1, QtCore.Qt.SortOrder.DescendingOrder)
     chooser_scrolls, table_scrolls = [], []

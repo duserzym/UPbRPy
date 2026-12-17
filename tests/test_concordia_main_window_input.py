@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("PySide6")
+from qt_wait import settle_ui
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from GUI import main_window
@@ -46,8 +47,7 @@ def workspace(request, app, tmp_path, monkeypatch):
     window._apply_interaction_controls_to_current_plot()
     shell.resize(1280, 800)
     shell.show()
-    for _ in range(8):
-        app.processEvents()
+    settle_ui(app)
     yield window, review, review.spot_concordia
     window.has_unsaved_changes = lambda: False
     shell.close()
