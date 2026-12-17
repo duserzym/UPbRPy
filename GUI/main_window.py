@@ -9481,6 +9481,7 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
         succeeded = False
         pending_install = None
         worker_done = False
+        worker_released = False
 
         def installed() -> None:
             nonlocal succeeded
@@ -9492,6 +9493,8 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
 
         def advance_install() -> None:
             nonlocal pending_install
+            if pending_install is None:
+                return
             try:
                 if not shiboken6.isValid(self) or self._stage_closing or (
                     self._restore_task is not None and self._restore_task.cancelled
@@ -9503,7 +9506,9 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                     # Leave a frame for paints, input and progress timers.
                     # Zero timers can drain several install batches before
                     # an already-running animation timer gets serviced.
-                    QtCore.QTimer.singleShot(16, self, advance_install)
+                    # The tab can be deleted before this fires. Keep cleanup
+                    # alive with the worker so the cancellation guard runs.
+                    QtCore.QTimer.singleShot(16, worker.signals, advance_install)
                     return
             except StopIteration:
                 pending_install = None
@@ -9553,10 +9558,13 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
             self.append_log(details.rstrip())
 
         def finish() -> None:
-            nonlocal worker_done
+            nonlocal worker_done, worker_released
+            if worker_released:
+                return
             worker_done = True
             if pending_install is not None:
                 return
+            worker_released = True
             self._active_worker = None
             self._stage_task = None
             self._stage_lifetime[0] = None
@@ -9602,8 +9610,30 @@ class MainWindow(SpotEditing, QtWidgets.QMainWindow):
                 elif self.statusBar().currentMessage() in ("", f"{label}…") or self.statusBar().currentMessage().startswith("Please wait for "):
                     self.statusBar().showMessage(f"{label} done")
             finally:
+                # Qt retains Python signal callbacks. Release these closures
+                # (and their window/worker references) after this one-shot job.
+                app.aboutToQuit.disconnect(shutdown)
+                worker.signals.succeeded.disconnect(report_success)
+                worker.signals.failed.disconnect(report_failure)
+                worker.signals._calculated.disconnect(finish)
                 worker.signals.finished.emit()
 
+        def shutdown() -> None:
+            nonlocal pending_install
+            # Quit stops timer delivery. Cancel and join the calculation, then
+            # close the installation here instead of waiting for another frame.
+            self._stage_closing = True
+            self._cancel_restore()
+            if self._stage_task is not None:
+                self._stage_task.cancel()
+            self.thread_pool.waitForDone()
+            if pending_install is not None:
+                pending_install.close()
+                pending_install = None
+            finish()
+
+        app = QtWidgets.QApplication.instance()
+        app.aboutToQuit.connect(shutdown)
         worker.signals.succeeded.connect(report_success)
         worker.signals.failed.connect(report_failure)
         worker.signals._calculated.connect(finish)

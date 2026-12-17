@@ -194,9 +194,7 @@ def test_restore_install_keeps_worker_until_last_ui_batch(app, monkeypatch, canc
         window._active_worker.signals.finished.connect(
             lambda: completed.append((tuple(batches), window._active_worker,
                                       window._installing_project)))
-        deadline = time.perf_counter() + 5
-        while window._active_worker is not None and time.perf_counter() < deadline:
-            QtTest.QTest.qWait(5)
+        wait_until(app, lambda: window._active_worker is None)
         assert window._active_worker is None
         assert batches == (["first"] if cancel else ["first", "last"])
         assert task.cancelled == cancel
