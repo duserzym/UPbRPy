@@ -3,7 +3,7 @@ description: Match the local macOS arm64 build interpreter and dependency constr
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v7
       with:
         python-version: '3.14.6'
         cache: pip
