@@ -128,11 +128,23 @@ jobs:
           security find-identity -v -p codesigning "$keychain" | grep -F '"UPb Lab Code Signing"'
           echo 'identity=UPb Lab Code Signing' >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/release-setup
-      - name: Updater signing tools
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Install prebuilt Tauri CLI
+        shell: bash
         run: |
-          rustup update stable --no-self-update
-          rustup default stable
-          cargo install tauri-cli --version '=2.11.4' --locked
+          set -euo pipefail
+          npm install --global @tauri-apps/cli@2.11.4
+          tauri --version
+          if test "$RUNNER_OS" != Windows; then
+            # Cargo searches CARGO_HOME/bin before PATH for subcommands.
+            shim_dir="${CARGO_HOME:-$HOME/.cargo}/bin"
+            mkdir -p "$shim_dir"
+            printf '%s\n' '#!/usr/bin/env bash' 'if test "${1:-}" = tauri; then shift; fi' 'exec tauri "$@"' > "$shim_dir/cargo-tauri"
+            chmod +x "$shim_dir/cargo-tauri"
+            echo "$shim_dir" >> "$GITHUB_PATH"
+          fi
       - name: Build, smoke-test and archive (key required for publishing)
         id: build
         env:
